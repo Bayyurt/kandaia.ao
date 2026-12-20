@@ -1,5 +1,5 @@
 """Signup pop-up browser check (Kanda avatar + speech bubble).
-FormSubmit is intercepted: nothing reaches the live endpoint.
+The Kanda signup API is intercepted: nothing reaches the live endpoint.
 Usage: python tests/browser_signup.py [--screenshots DIR]"""
 import argparse, functools, http.server, os, threading, json
 from pathlib import Path
@@ -14,8 +14,8 @@ def run(base, shots):
         b = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE', '/usr/bin/chromium'), args=['--no-sandbox'])
         def ctx(w, h, rm='reduce'):
             c = b.new_context(viewport={'width': w, 'height': h}, reduced_motion=rm)
-            c.route('https://formsubmit.co/**', lambda r: (posts.append(r.request.post_data_json),
-                    r.fulfill(status=200, content_type='application/json', body='{"success":"true"}')))
+            c.route('https://kanda-api.pages.dev/**', lambda r: (posts.append(r.request.post_data_json),
+                    r.fulfill(status=200, content_type='application/json', body='{"success":true}')))
             return c
         def is_open(pg):
             return pg.evaluate(f"!!{SR} && {SR}.classList.contains('open')")
@@ -45,7 +45,8 @@ def run(base, shots):
         assert 'Feito.' in m.locator('#kanda-signup .done').inner_text()
         if shots: m.screenshot(path=str(shots / 'signup-mobile-done.png'))
         d = posts[0]
-        assert d['email'] == 'ana@example.com' and d['_subject'] == 'Nova inscrição comunidade Kanda IA' and 'nome' in d and d['pagina'] == '/'
+        assert d['email'] == 'ana@example.com' and d['origem'] == 'popup' and 'nome' in d and d['pagina'] == '/'
+        assert m.locator('#kanda-signup .more a').get_attribute('href') == '/newsletter/' and m.locator('#kanda-signup .more a').is_visible()
         assert m.evaluate("localStorage.getItem('kanda-pop-done')") == '1'
         # footer link reopens manually and focuses the email field
         c3 = ctx(1280, 800); h = c3.new_page(); h.goto(base + '?popup=off'); h.wait_for_load_state('load')

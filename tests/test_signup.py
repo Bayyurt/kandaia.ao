@@ -16,22 +16,31 @@ class Signup(unittest.TestCase):
                 self.assertIn('Junte-se à comunidade', foot)
     def test_popup_fields_honeypot_backend(self):
         js = (ROOT/'assets/signup.js').read_text()
-        for m in ['id="kp-e"', 'type="email"', 'name="_honey"', 'tabindex="-1"', 'required', 'formsubmit.co/ajax/info@kandaia.ao',
-                  "SUBJ='Nova inscrição comunidade Kanda IA'", "_template:'table'", "_captcha:'false'", "nome:''", 'pagina:location.pathname',
+        for m in ['id="kp-e"', 'type="email"', 'name="_honey"', 'tabindex="-1"', 'required', 'https://kanda-api.pages.dev/api/signup', "nome:''", 'pagina:location.pathname', "origem:'popup'", "Ler a última edição →", "Read the latest edition →", 'href="/newsletter/"',
                   'Escape', 'attachShadow', 'role="dialog"', 'aria-labelledby', 'prefers-reduced-motion',
                   'Gostaste? Subscreve.', 'Recebe newsletters grátis e muito mais, por email.', 'Subscrever',
                   'Feito. Vais receber a próxima edição.', 'Liked this? Subscribe.', 'Get free newsletters and more, by email.', 'Subscribe',
                   'DAYS=14', 'DELAY=9000', 'SCROLL=.4', "K_DONE='kanda-pop-done'", "popup"]:
             self.assertIn(m, js)
-        for bad in ['na prática', 'em português claro', '3x']:
+        for bad in ['na prática', 'em português claro', '3x', 'formsubmit']:
             self.assertNotIn(bad, js)
+        self.assertNotIn('formsubmit', (ROOT/'assets/signup-capture.js').read_text())
+    def test_no_formsubmit_anywhere_public(self):
+        for p in list(ROOT.rglob('*.html')) + list((ROOT/'assets').glob('*.js')):
+            with self.subTest(p=str(p)):
+                self.assertNotIn('formsubmit', p.read_text().lower())
+    def test_every_page_loads_popup(self):
+        for p in ROOT.rglob('index.html'):
+            if 'brief' in p.parts or p.parent.name == 'ig': continue
+            with self.subTest(p=str(p)):
+                self.assertIn('/assets/signup.js?v=7', p.read_text())
 
 
 class AutoOpenEverywhere(unittest.TestCase):
     def test_auto_open_all_pages_and_v6(self):
         for p in ROOT.rglob('index.html'):
             t=p.read_text()
-            if 'signup.js' in t: self.assertIn('signup.js?v=6', t, str(p))
+            if 'signup.js' in t: self.assertIn('signup.js?v=7', t, str(p))
 
 
 if __name__ == '__main__':
