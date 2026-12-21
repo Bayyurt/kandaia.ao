@@ -6,11 +6,11 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
 
 ## Pipeline
 
-1. **Capture source snips** (optional, requires Playwright from `requirements-dev.txt`):
+1. **Fetch editorial images** (HTTP `og:image`/editorial + Playwright fallback from `requirements-dev.txt`, shared with `build_ig_pack.py`):
    ```sh
    python scripts/newsletter/snip_sources.py path/to/edition.json --out path/to/snips
    ```
-   Saves `01.jpg`, `02.jpg`, ... (`600×360`) from each story's `url`. Reference them via `"snip_path"` in the JSON.
+   Saves uncropped `01.jpg`, `02.jpg`, ... (max width `720px`, natural aspect ratio preserved) from each story's `url`. Reference them via `"snip_path"` in the JSON.
 
 2. **Build the edition** (Python 3 stdlib only, extracts Riso CSS/SVGs/scripts from `newsletter/2026-12-18/index.html`):
    - **Preview build** (`noindex`, omits `signup.js`, targets `Bayyurt/kanda-preview`):
