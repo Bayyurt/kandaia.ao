@@ -93,7 +93,7 @@ def render_card(story: dict, idx: int, json_dir: Path) -> str:
         shot_html = (
             f'<figure class="shot"><a href="{url}" rel="noopener" target="_blank" '
             f'aria-label="{src_name} article screenshot">'
-            f'<img src="{snip_uri}" alt="{src_name} article screenshot" width="600" height="360" loading="lazy">'
+            f'<img src="{snip_uri}" alt="{src_name} article screenshot" width="600" height="360">'
             f"</a></figure>"
         )
 
@@ -218,49 +218,85 @@ def render_email_html(data: dict, preview: bool) -> str:
     base = PREVIEW_BASE if preview else LIVE_BASE
     pt_url = f"{base}/{date}/"
     en_url = f"{base}/{date}/en/"
+    en_label = esc(en_url.replace("https://", ""))
     still_url = f"{pt_url}kanda-still.png"
-    ed = esc(data["edition"])
-    date_pt = esc(data["date_pt"])
+    dot_date = f"{date[8:10]}.{date[5:7]}.{date[0:4]}"
+    date_parts = data["date_pt"].split()
+    badge_date = esc(" ".join(date_parts[1:]).upper() if len(date_parts) >= 4 else data["date_pt"].upper())
+    win_pt = esc(data["window_pt"])
     tldr_pt = esc(data["tldr_pt"])
+    count = len(data["stories"])
 
-    items_html = []
+    rows_html = []
     for i, s in enumerate(data["stories"], 1):
         num = esc(s.get("num") or f"{i:02d}")
-        why = format_why(s["why_pt"])
-        items_html.append(
-            f'<tr><td style="padding:16px 20px;border-bottom:1px solid #d9d0bd;">'
-            f'<div style="font-family:monospace;font-size:12px;color:#0078bf;text-transform:uppercase;">'
-            f'{num} · {esc(s.get("region_pt", "Mundo"))} · {esc(s["source_name"])}</div>'
-            f'<h2 style="margin:6px 0 8px;font-size:19px;line-height:1.25;color:#12204a;">{esc(s["title_pt"])}</h2>'
-            f'<p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#12204a;">{esc(s["brief_pt"])}</p>'
-            f'<p style="margin:0 0 10px;font-size:14px;line-height:1.45;color:#12204a;background:#fff9cc;padding:8px 10px;border-left:3px solid #ffe800;">'
-            f'<b>Porque importa:</b> {why}</p>'
-            f'<a href="{esc(s["url"])}" style="font-size:13px;font-weight:700;color:#005b93;">Ler fonte original →</a>'
-            f"</td></tr>"
+        tag = esc(s.get("email_tag_pt") or s.get("region_pt", "Mundo"))
+        line = esc(s.get("email_line_pt") or s["title_pt"])
+        pad_bottom = "16px" if i == count else "4px"
+        pad_top = "14px" if i == 1 else "10px"
+        rows_html.append(
+            f'<tr><td style="padding:{pad_top} 16px {pad_bottom};font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;color:#12204a;">'
+            f'<span style="background:#12204a;color:#ffe800;font-family:\'Courier New\',monospace;padding:0 4px;">{num}</span>&nbsp; '
+            f"<b>{tag}</b> {line}</td></tr>\n"
         )
 
     return (
-        f'<!doctype html><html lang="pt"><head><meta charset="utf-8">'
-        f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f'<title>AI Newsletter by Kanda IA · Edição {ed}</title></head>'
-        f'<body style="margin:0;padding:0;background:#f4eedf;color:#12204a;font-family:Arial,Helvetica,sans-serif;">'
-        f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4eedf;">'
-        f'<tr><td align="center" style="padding:20px 12px;">'
-        f'<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fbf7ed;border:2px solid #12204a;">'
-        f'<tr><td style="padding:18px 20px;border-bottom:2px solid #12204a;background:#f4eedf;">'
-        f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>'
-        f'<td><div style="font-family:monospace;font-size:12px;color:#0078bf;">AI NEWSLETTER BY KANDA IA · EDIÇÃO {ed}</div>'
-        f'<div style="font-size:13px;color:#12204a;margin-top:4px;">{date_pt} · <a href="{en_url}" style="color:#005b93;">Read in English</a></div></td>'
-        f'<td align="right"><img src="{still_url}" alt="Kanda IA" width="44" height="44" style="display:block;border:0;"></td>'
-        f"</tr></table></td></tr>"
-        f'<tr><td style="padding:16px 20px;border-bottom:2px solid #12204a;background:#ffe800;">'
-        f'<div style="font-family:monospace;font-size:12px;font-weight:700;color:#12204a;">EM RESUMO</div>'
-        f'<p style="margin:6px 0 0;font-size:15px;line-height:1.45;color:#12204a;">{tldr_pt}</p></td></tr>'
-        f'{"".join(items_html)}'
-        f'<tr><td style="padding:18px 20px;background:#12204a;color:#f4eedf;font-size:13px;line-height:1.5;">'
-        f'<a href="{pt_url}" style="color:#ffe800;font-weight:700;">Ver edição completa no site →</a><br>'
-        f"Kanda IA · Aprender, experimentar e partilhar · info@kandaia.ao · #KandaIA"
-        f"</td></tr></table></td></tr></table></body></html>\n"
+        '<!DOCTYPE html>\n'
+        '<html lang="pt" xmlns="http://www.w3.org/1999/xhtml">\n'
+        "<head>\n"
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
+        '<meta name="color-scheme" content="light">\n'
+        '<meta name="supported-color-schemes" content="light">\n'
+        f"<title>AI Newsletter by Kanda IA · {esc(data['date_pt'])}</title>\n"
+        "<style>\n"
+        "@media (max-width:620px){.w{width:100%!important}.p{padding-left:20px!important;padding-right:20px!important}.h1{font-size:26px!important;line-height:32px!important}}\n"
+        "a{text-decoration:none}\n"
+        "</style>\n"
+        "</head>\n"
+        '<body style="margin:0;padding:0;background:#ebe3cf;" bgcolor="#ebe3cf">\n'
+        f'<div style="display:none;max-height:0;overflow:hidden;color:#ebe3cf;">{tldr_pt}</div>\n'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ebe3cf" style="background:#ebe3cf;">\n'
+        '<tr><td align="center" style="padding:24px 10px;">\n'
+        '<table role="presentation" class="w" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;background:#f5efe1;border:2px solid #12204a;" bgcolor="#f5efe1">\n'
+        '<tr><td class="p" style="padding:10px 28px;background:#12204a;border-bottom:3px solid #ff48b0;font-family:\'Courier New\',Courier,monospace;font-size:12px;letter-spacing:2px;color:#ffffff;" bgcolor="#12204a">\n'
+        f'AI NEWSLETTER BY KANDA <span style="color:#ffe800;font-weight:bold;">IA</span> &nbsp;<span style="color:#c9d0e6;">// {dot_date}</span>\n'
+        "</td></tr>\n"
+        '<tr><td class="p" style="padding:26px 28px 6px;">\n'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>\n'
+        '<td style="vertical-align:middle;font-family:Arial,Helvetica,sans-serif;">\n'
+        '<div class="h1" style="font-size:32px;line-height:36px;font-weight:bold;color:#005b93;text-transform:uppercase;">AI Newsletter</div>\n'
+        '<div style="font-size:18px;font-weight:bold;color:#ff48b0;margin-top:4px;">by Kanda <span style="background:#ffe800;color:#12204a;padding:0 4px;">IA</span></div>\n'
+        "</td>\n"
+        f'<td width="72" style="vertical-align:top;" align="right"><img src="{still_url}" width="64" height="64" alt="Kanda IA" style="display:block;border:0;"></td>\n'
+        "</tr></table>\n"
+        "</td></tr>\n"
+        '<tr><td class="p" style="padding:14px 28px 4px;font-family:Arial,Helvetica,sans-serif;">\n'
+        '<div style="font-size:22px;line-height:28px;font-weight:bold;color:#12204a;">Olá,</div>\n'
+        f'<p style="margin:10px 0 0;font-size:16px;line-height:24px;color:#12204a;">Já saiu a nova edição da <b style="color:#005b93;">AI Newsletter by Kanda IA</b>, com as notícias de IA de {win_pt}. Eis o Top {count} desta edição:</p>\n'
+        "</td></tr>\n"
+        '<tr><td class="p" style="padding:20px 28px 6px;">\n'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:2px solid #12204a;background:#fffaf0;" bgcolor="#fffaf0">\n'
+        f'<tr><td style="padding:8px 16px;background:#005b93;font-family:\'Courier New\',Courier,monospace;font-size:12px;letter-spacing:2px;color:#ffffff;" bgcolor="#005b93"><span style="background:#ffe800;color:#12204a;padding:1px 6px;">DESTAQUES</span> &nbsp;{badge_date}</td></tr>\n'
+        f'{"".join(rows_html)}'
+        "</table>\n"
+        "</td></tr>\n"
+        '<tr><td class="p" style="padding:22px 28px 4px;">\n'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">\n'
+        f'<tr><td align="center" bgcolor="#ffe800" style="background:#ffe800;border:2px solid #12204a;padding:16px 10px;"><a href="{pt_url}" style="font-family:\'Courier New\',Courier,monospace;font-size:18px;font-weight:bold;letter-spacing:1px;color:#12204a;display:block;">LER A EDIÇÃO &rarr;</a></td></tr>\n'
+        "</table>\n"
+        "</td></tr>\n"
+        f'<tr><td class="p" style="padding:16px 28px 4px;font-family:Arial,Helvetica,sans-serif;border-top:2px dotted #0078bf;"><p style="margin:12px 0 0;font-size:15px;line-height:22px;color:#12204a;">A edição também está em inglês: <a href="{en_url}" style="color:#ff48b0;font-weight:bold;">{en_label}</a></p></td></tr>\n'
+        '<tr><td class="p" style="padding:20px 28px 6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#ffe800;" bgcolor="#12204a">Aprender, experimentar e partilhar.</td></tr>\n'
+        '<tr><td class="p" style="padding:6px 28px 24px;font-family:\'Courier New\',Courier,monospace;font-size:11px;line-height:18px;color:#c9d0e6;background:#12204a;" bgcolor="#12204a">\n'
+        '<a href="https://kandaia.ao/" style="color:#ffe800;">kandaia.ao</a> &nbsp;&middot;&nbsp; <a href="mailto:info@kandaia.ao" style="color:#ffe800;">info@kandaia.ao</a><br>\n'
+        "Kanda IA &middot; Sem anúncios ou rastreadores. &middot; #KandaIA<br>\n"
+        'Para deixar de receber, responde com <b style="color:#ff48b0;">SAIR</b>.\n'
+        "</td></tr>\n"
+        '<tr><td style="height:6px;line-height:6px;font-size:0;background:#ff48b0;" bgcolor="#ff48b0">&nbsp;</td></tr>\n'
+        "</table>\n"
+        "</td></tr></table>\n"
+        "</body></html>\n"
     )
 
 
