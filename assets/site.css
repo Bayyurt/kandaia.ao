@@ -244,7 +244,7 @@ header.top .lang button[aria-pressed=true]{background:var(--yel)!important;color
 .go,.text-link{color:var(--blue-t)!important}
 .card:hover{transform:translate(-1px,-1px);box-shadow:8px 8px 0 rgba(255,72,176,.7)!important}
 .rlogo{overflow:visible}
-.subnav a{color:var(--navy)!important;border:2px solid var(--navy)!important;background:var(--paper2)!important;border-radius:0!important;box-shadow:none!important}
+.subnav a{color:var(--navy)!important;border:2px solid var(--navy)!important;background:var(--paper2)!important;border-radius:0!important;padding:6px 12px;min-height:36px;line-height:1.1;text-decoration:none;font-weight:700;box-shadow:3px 3px 0 var(--blue)!important}
 .subnav a[aria-current=page],.subnav a:hover{background:var(--yel)!important}
 code,.code,pre{background:#0b0f0b!important;color:#7dff9a!important;border-radius:6px}
 input,textarea,select{background:var(--paper2)!important;color:var(--navy)!important;border:2px solid var(--navy)!important;border-radius:0!important}
@@ -274,3 +274,26 @@ header.top .logo .rlogo,footer .logo .rlogo{background:var(--paper);border-radiu
 .wx-strip.is-on{display:block}
 .wx-strip .wx-src{opacity:.55;font-weight:500}
 @media(max-width:760px){.wx-strip{font-size:10.5px;padding:2px 10px}}
+
+/* Inline newsletter signup card */
+section.space-section{scroll-margin-top:116px}
+.nl-signup{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:24px;align-items:center;padding:26px!important;background:var(--paper2)!important;border:2px solid var(--navy)!important;box-shadow:6px 6px 0 rgba(255,72,176,.85),-3px -3px 0 rgba(255,232,0,.9)!important}
+.nl-signup:hover{transform:none!important;box-shadow:6px 6px 0 rgba(255,72,176,.85),-3px -3px 0 rgba(255,232,0,.9)!important}
+.nl-signup h2{font-size:clamp(1.45rem,3.6vw,1.95rem);line-height:1.08;margin:10px 0 8px}
+.nl-signup p{margin:0 0 12px;color:var(--navy2);font-size:.95rem}
+.nl-links{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+.nl-links .text-link{min-height:36px;font-weight:700}
+.nl-form-wrap{position:relative;min-width:0}
+.nl-form-wrap label.nl-lbl{display:block;font:700 12px/1.2 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--blue-t);margin-bottom:6px}
+.nl-form-row{display:flex;flex-wrap:wrap;gap:10px}
+.nl-form-row input[type=email]{flex:1 1 210px;min-width:0;min-height:46px;padding:0 12px;font-size:16px;font-family:var(--sans);border:2px solid var(--navy)!important;background:var(--paper)!important;color:var(--navy)!important}
+.nl-form-row input[aria-invalid=true]{border-color:var(--pink)!important}
+.nl-form-row .btn{min-height:46px;flex:0 0 auto}
+.nl-form-row .btn:disabled{opacity:.6;cursor:wait}
+.nl-msg{margin:8px 0 0!important;font-size:.88rem!important;font-weight:600;color:#c2187a!important;min-height:1.2em}
+.nl-msg:empty{display:none}
+.nl-done p{margin:0 0 6px;color:var(--navy)}
+.nl-done-h{font-family:var(--cond);font-size:1.35rem!important;font-weight:700;color:var(--blue-t)!important;line-height:1.1}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+[hidden]{display:none!important}
+@media(max-width:760px){.nl-signup{grid-template-columns:1fr;gap:16px;padding:20px!important}.nl-form-row .btn{width:100%}}

@@ -159,6 +159,12 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
     )
 
     signup_script = "" if preview else '<script src="/assets/signup.js?v=7" defer></script>'
+    style_html = parts["style"]
+    if ".ba{" not in style_html:
+        style_html = style_html.replace(
+            ".bt{color:#fff;text-decoration:none}",
+            ".bt{color:#fff;text-decoration:none}.ba{color:#ffe800;text-decoration:none;border-bottom:2px solid transparent;padding:2px 0}.ba:hover,.ba:focus-visible{border-bottom-color:#ffe800}",
+        )
 
     return (
         f'<!doctype html><html lang="{lang}" data-lang="{lang}"><head><meta charset="utf-8">\n'
@@ -173,9 +179,10 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         f'<meta property="og:title" content="AI Newsletter by Kanda IA · {title_date}">'
         f'<meta property="og:url" content="{canonical}">'
         f'<meta property="og:image" content="{og_image}">'
-        f'<meta name="theme-color" content="#0078bf">{parts["style"]}</head>'
+        f'<meta name="theme-color" content="#0078bf">{style_html}</head>'
         f'<body><a class="skip" href="#main"><span lang="pt">Saltar para o conteúdo</span><span lang="en">Skip to content</span></a>\n'
         f'<header class="top"><div class="wrap bar"><a class="bt" href="https://kandaia.ao/"><span class="btl">AI NEWSLETTER BY </span>KANDA <b>IA</b></a>'
+        f'<a class="ba" href="https://kandaia.ao/newsletter/"><span lang="pt">Arquivo</span><span lang="en">Archive</span></a>'
         f'<span class="bd"><span lang="pt">{date_pt}</span><span lang="en">{date_en}</span></span>'
         f'<span class="lang" role="group" aria-label="Idioma">'
         f'<button type="button" data-l="pt" aria-pressed="{pt_pressed}">PT</button>'

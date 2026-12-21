@@ -112,7 +112,7 @@ function hideLogo(on){ /* the page's living avatar "moves" down here while the b
  try{if(window.KandaAvatar&&KandaAvatar.api){on?KandaAvatar.disable():KandaAvatar.enable();}}catch(_){}
  logo.style.transition='opacity .3s';logo.style.opacity=on?'0':'';logo.style.pointerEvents=on?'none':'';}
 function show(manual){
- if(!host)build();if(state==='open')return;
+ if(!host)build();if(state==='open')return;text();
  clearTimeout(hideT);clearTimeout(peekT);lastFocus=D.activeElement;host.style.display='';hideLogo(true);
  var av=root.querySelector('.av');av.setAttribute('aria-expanded','true');
  requestAnimationFrame(function(){requestAnimationFrame(function(){host.classList.add('peek');
