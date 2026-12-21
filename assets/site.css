@@ -299,8 +299,12 @@ section.space-section{scroll-margin-top:116px}
 @media(max-width:760px){.nl-signup{grid-template-columns:1fr;gap:16px;padding:20px!important}.nl-form-row .btn{width:100%}}
 
 /* Newsletter archive cover thumbnails */
-.directory.nl-directory .card{grid-template-columns:56px minmax(0,1fr) 260px;align-items:start;gap:22px}
+.directory.nl-directory .card{grid-template-columns:260px minmax(0,1fr);align-items:start;gap:24px}
 .nl-copy{min-width:0}
+.directory.nl-directory .label-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.directory.nl-directory .num{font:700 12px/1 var(--mono);background:var(--navy);color:var(--yel);padding:4px 8px;letter-spacing:.06em;border:0}
+.nl-title-link{color:inherit;text-decoration:none}
+.nl-title-link:hover{text-decoration:underline;text-underline-offset:4px;color:var(--pink)}
 .nl-thumb{display:block;border:2px solid var(--navy);background:var(--paper);overflow:hidden;aspect-ratio:16/10;box-shadow:4px 4px 0 var(--blue);transition:transform .15s,box-shadow .15s;text-decoration:none}
 .nl-thumb:hover{transform:translate(-1px,-1px);box-shadow:6px 6px 0 var(--pink)}
 .nl-thumb img{display:block;width:100%;height:100%;object-fit:cover}
@@ -308,12 +312,20 @@ section.space-section{scroll-margin-top:116px}
 .nl-thumb-fallback span{font:700 1.45rem/1 var(--cond);letter-spacing:.02em;color:var(--blue-t)}
 .nl-thumb-fallback small{font:700 11px/1.1 var(--mono);background:var(--yel);border:2px solid var(--navy);padding:3px 7px;color:var(--navy)}
 @media(max-width:760px){
- .directory.nl-directory .card{grid-template-columns:36px minmax(0,1fr);gap:14px;padding:18px!important}
- .directory.nl-directory .nl-thumb{grid-column:1/-1;order:-1}
+ .directory.nl-directory .card{grid-template-columns:1fr;gap:14px;padding:18px!important}
 }
 
-/* Homepage visual upgrades: hero tuning, latest newsletter feature, Digital Balance event showcase */
-@media(min-width:900px){.hero-home{padding:46px 0 48px}}
+/* Homepage visual upgrades: hero latest newsletter card, Digital Balance event showcase */
+@media(min-width:900px){
+ .hero-home{padding:42px 0 46px}
+ .hero-home .wrap{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);align-items:center;gap:40px}
+}
+.holo.featured.hero-nl{max-width:none;width:100%;padding:20px!important;display:flex;flex-direction:column;gap:14px;box-shadow:7px 7px 0 var(--blue),-4px -4px 0 var(--yel)!important}
+.holo.featured.hero-nl:hover{transform:none!important}
+.hero-nl .nl-feature-media{aspect-ratio:16/9}
+.hero-nl h2{font-size:clamp(1.4rem,2.8vw,1.85rem);line-height:1.06;margin:0}
+.hero-nl .nl-feature-points{margin:4px 0 6px;gap:7px}
+.hero-nl .nl-feature-actions{margin-top:2px}
 .hero-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .hero-meta span{font:700 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;border:2px solid var(--navy);padding:6px 9px;background:var(--paper2);color:var(--navy)}
 .hero-meta span.y{background:var(--yel)}
