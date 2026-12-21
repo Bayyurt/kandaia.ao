@@ -358,6 +358,29 @@ def build_edition(json_path: Path, out_dir: Path, template_path: Path, preview: 
     if DEFAULT_STILL.is_file():
         shutil.copy2(DEFAULT_STILL, out_dir / "kanda-still.png")
 
+    stories = data.get("stories") or []
+    if stories:
+        snip_path = stories[0].get("snip_path")
+        if snip_path:
+            candidate = Path(snip_path)
+            if not candidate.is_absolute():
+                if (json_dir / candidate).is_file():
+                    candidate = json_dir / candidate
+                elif (REPO_ROOT / candidate).is_file():
+                    candidate = REPO_ROOT / candidate
+            if candidate.is_file():
+                try:
+                    from PIL import Image
+
+                    with Image.open(candidate) as im:
+                        im = im.convert("RGB")
+                        if im.width > 720:
+                            new_h = round(im.height * (720 / im.width))
+                            im = im.resize((720, new_h), Image.LANCZOS)
+                        im.save(out_dir / "cover.webp", "WEBP", quality=82, method=6)
+                except Exception:
+                    pass
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build Kanda IA newsletter edition outputs.")
