@@ -38,6 +38,7 @@ def check_edition(edition_dir: Path, preview: bool) -> list[str]:
         no_data = re.sub(r'data:[^"\')\s>]+', "", raw)
         if preview:
             no_data = no_data.replace("https://bayyurt.github.io/kanda-preview/", "https://PREVIEW_HOST/")
+            no_data = no_data.replace("bayyurt.github.io/kanda-preview/", "PREVIEW_HOST/")
         low = no_data.lower()
 
         for phrase in BANNED_PHRASES:
