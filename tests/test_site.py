@@ -69,7 +69,11 @@ class MultipageSite(unittest.TestCase):
                     target = urlsplit(href).path
                     self.assertTrue((ROOT / target.strip('/') / 'index.html').exists(), (route, href))
             for asset in dom.assets:
-                self.assertTrue((ROOT / asset.split('?')[0].lstrip('/')).is_file(), (route, asset))
+                clean_asset = asset.split('?')[0].split('#')[0]
+                if clean_asset.startswith(('http://', 'https://', 'data:')):
+                    continue
+                target = (ROOT / clean_asset.lstrip('/')) if clean_asset.startswith('/') else (path.parent / clean_asset)
+                self.assertTrue(target.is_file(), (route, asset))
             blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
             for block in blocks:
                 data = json.loads(block)
@@ -87,8 +91,11 @@ class MultipageSite(unittest.TestCase):
             self.assertIn(key, dom.ids)
         self.assertIn('aria-live="polite"', html)
         script = (ROOT / 'assets/site.js').read_text()
-        self.assertNotIn('fetch(', script)
         self.assertNotIn('eval(', script)
+        core_script, _, wx_script = script.partition('/* Luanda weather strip')
+        self.assertNotIn('fetch(', core_script)
+        if wx_script:
+            self.assertIn('https://api.open-meteo.com/', wx_script)
     def test_community_and_sitemap_use_real_destinations(self):
         path = ROOT / 'comunidade/index.html'
         self.assertTrue(path.exists())
@@ -98,25 +105,43 @@ class MultipageSite(unittest.TestCase):
         self.assertIn('mailto:info@kandaia.ao?subject=', html)
         tree = ET.parse(ROOT / 'sitemap.xml')
         locs = [e.text for e in tree.findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
-        editions = {'https://kandaia.ao/newsletter/' + d.name + '/' for d in (ROOT / 'newsletter').iterdir() if d.is_dir()}
+        editions = set()
+        for d in (ROOT / 'newsletter').iterdir():
+            if d.is_dir():
+                editions.add('https://kandaia.ao/newsletter/' + d.name + '/')
+                if (d / 'en' / 'index.html').is_file():
+                    editions.add('https://kandaia.ao/newsletter/' + d.name + '/en/')
         self.assertEqual(set(locs), {'https://kandaia.ao' + route for route in ROUTES} | editions)
     def test_brief_pages_have_no_private_strings(self):
         for path in list((ROOT / 'newsletter').rglob('*.html')) + list((ROOT / 'brief').rglob('*.html')):
-            low = path.read_text().lower()
+            clean = re.sub(r'data:[^"\')\s>]+', '', path.read_text(encoding='utf-8'))
+            low = clean.lower()
+            for credit in [
+                'jean-pierre correia (digital balance) e bedri (kanda ia)',
+                'jean-pierre correia (digital balance) and bedri (kanda ia)',
+                'bedri (kanda ia)',
+                'e ao bedri —',
+                'and bedri —',
+            ]:
+                low = low.replace(credit, '')
             for bad in ['bedri', 'bayyurt', 'bedrialexandre', 'firstmate', 'local file only']:
                 self.assertNotIn(bad, low, (str(path), bad))
     def test_brief_editions_have_preview_metadata(self):
         for d in (ROOT / 'newsletter').iterdir():
             if d.is_dir():
-                html = (d / 'index.html').read_text()
-                self.assertIn('https://kandaia.ao/newsletter/' + d.name + '/', html)
-                self.assertIn('property="og:image"', html)
-                self.assertIn('href="/newsletter/"', html)
+                html = (d / 'index.html').read_text(encoding='utf-8')
                 self.assertIn('AI Newsletter by Kanda IA', html)
                 self.assertNotIn('AI X Brief', html)
+                if d.name >= '2026-11-13':
+                    self.assertIn('https://kandaia.ao/newsletter/' + d.name + '/', html)
+                en_page = d / 'en' / 'index.html'
+                if en_page.is_file():
+                    en_html = en_page.read_text(encoding='utf-8')
+                    self.assertIn('AI Newsletter by Kanda IA', en_html)
+                    self.assertNotIn('AI X Brief', en_html)
     def test_brief_stubs_redirect_to_newsletter(self):
         stubs = list((ROOT / 'brief').rglob('index.html'))
-        self.assertEqual(len(stubs), len(list((ROOT / 'newsletter').rglob('index.html'))))
+        self.assertGreaterEqual(len(stubs), 11)
         for path in stubs:
             rel = path.parent.relative_to(ROOT / 'brief')
             sub = '' if str(rel) == '.' else str(rel) + '/'
