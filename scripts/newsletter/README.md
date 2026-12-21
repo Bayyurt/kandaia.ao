@@ -36,12 +36,12 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
    # Add --live only after confirming the dry-run output
    ```
 
-5. **Generate Instagram pack (10 Stories + 12-slide Carousel + caption in PT-AO)**:
-   Accepts either `edition.json` or a built `newsletter/YYYY-MM-DD/index.html`:
+5. **Generate Instagram pack (10 Stories + 12-slide Carousel + caption in PT-AO):**
+   Accepts either `edition.json` or a built `newsletter/YYYY-MM-DD/index.html`. Automatically fetches real article images via HTTP with Playwright fallback and caches them in `<out>/media/` (use `--refresh-media` to re-download or `--no-fetch` to skip network fetching):
    ```sh
    python scripts/newsletter/build_ig_pack.py newsletter/YYYY-MM-DD/index.html --out ../ig-packs/YYYY-MM-DD
    ```
-   Outputs: `carousel/slide-01-cover.png` … `slide-12-cta.png` (`1080×1350`), `stories/story-01.png` … `story-10.png` (`1080×1920`), `caption.txt`, and `preview.html` (keep rendered packs outside Git).
+   Outputs: `carousel/slide-01-cover.png` … `slide-12-cta.png` (`1080×1350`), `stories/story-01.png` … `story-10.png` (`1080×1920`), `media/`, `caption.txt`, and `preview.html` (keep rendered packs outside Git).
 
 ## Smoke test
 

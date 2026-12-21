@@ -6,12 +6,24 @@ from __future__ import annotations
 import argparse
 import base64
 import html
+import io
 import json
 import re
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SITE_CSS = REPO_ROOT / "assets" / "site.css"
+
+DESKTOP_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+)
+BAD_IMAGE_RE = re.compile(
+    r"(logo|icon|avatar|favicon|sprite|pixel|spacer|placeholder|blank|1x1)",
+    re.I,
+)
 
 KANDA_PATH = (
     "M50.00 12.37C48.95 12.37 47.86 12.46 46.86 12.64C45.87 12.81 44.87 13.08 44.03 13.44"
@@ -107,16 +119,59 @@ def strip_tags(raw: str) -> str:
     return html.unescape(text).strip()
 
 
-def encode_image_file(path: Path) -> str:
-    ext = path.suffix.lower().lstrip(".")
-    mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext or 'png'}"
-    b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+def infer_image_mime_and_ext(raw: bytes, content_type: str = "", url: str = "") -> tuple[str, str] | None:
+    """Infer (mime, ext) from magic bytes, Content-Type header, or URL suffix."""
+    ct = content_type.split(";")[0].strip().lower()
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg", "jpg"
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png", "png"
+    if raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+        return "image/webp", "webp"
+    if raw.startswith(b"GIF87a") or raw.startswith(b"GIF89a"):
+        return "image/gif", "gif"
+    if len(raw) >= 12 and raw[4:8] == b"ftyp" and raw[8:12] in (b"avif", b"avis", b"mif1"):
+        return "image/avif", "avif"
+    if ct.startswith("image/") and "svg" not in ct:
+        ext_map = {"image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif"}
+        ext = ext_map.get(ct, ct.split("/", 1)[1])
+        return ct, ext
+    path_ext = Path(urllib.parse.urlparse(url).path).suffix.lower().lstrip(".")
+    if path_ext in ("jpg", "jpeg", "png", "webp", "avif", "gif"):
+        mime = "image/jpeg" if path_ext in ("jpg", "jpeg") else f"image/{path_ext}"
+        return mime, ("jpg" if path_ext == "jpeg" else path_ext)
+    return None
+
+
+def measure_image_aspect(raw: bytes) -> float | None:
+    """Return width/height aspect ratio via Pillow when decodable, else None."""
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(raw)) as im:
+            w, h = im.size
+            if w > 0 and h > 0:
+                return w / h
+    except Exception:
+        return None
+    return None
+
+
+def bytes_to_data_uri(raw: bytes, mime: str) -> str:
+    b64 = base64.b64encode(raw).decode("ascii")
     return f"data:{mime};base64,{b64}"
 
 
-def resolve_local_image(rel_or_abs: str | None, base_dir: Path) -> str | None:
+def encode_image_file(path: Path) -> tuple[str, float | None]:
+    raw = path.read_bytes()
+    info = infer_image_mime_and_ext(raw, url=path.name)
+    mime = info[0] if info else "image/png"
+    return bytes_to_data_uri(raw, mime), measure_image_aspect(raw)
+
+
+def resolve_local_image(rel_or_abs: str | None, base_dir: Path) -> tuple[str | None, float | None]:
     if not rel_or_abs:
-        return None
+        return None, None
     candidate = Path(rel_or_abs)
     if not candidate.is_absolute():
         if (base_dir / candidate).is_file():
@@ -124,8 +179,287 @@ def resolve_local_image(rel_or_abs: str | None, base_dir: Path) -> str | None:
         elif (REPO_ROOT / candidate).is_file():
             candidate = REPO_ROOT / candidate
     if not candidate.is_file():
-        return None
+        return None, None
     return encode_image_file(candidate)
+
+
+def _is_candidate_usable(url: str) -> bool:
+    if not url or url.startswith("data:"):
+        return False
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return False
+    if parsed.path.lower().endswith(".svg"):
+        return False
+    if BAD_IMAGE_RE.search(parsed.path):
+        return False
+    return True
+
+
+def _extract_jsonld_images(obj: object, out: list[str]) -> None:
+    if isinstance(obj, dict):
+        img = obj.get("image")
+        if isinstance(img, str):
+            out.append(img)
+        elif isinstance(img, list):
+            for item in img:
+                _extract_jsonld_images({"image": item}, out)
+        elif isinstance(img, dict):
+            if isinstance(img.get("url"), str):
+                out.append(img["url"])
+        for v in obj.values():
+            if isinstance(v, (dict, list)):
+                _extract_jsonld_images(v, out)
+    elif isinstance(obj, list):
+        for item in obj:
+            _extract_jsonld_images(item, out)
+
+
+def extract_candidate_image_urls(page_html: str, base_url: str) -> list[str]:
+    """Extract ordered candidate editorial image URLs from HTML."""
+    candidates: list[str] = []
+
+    def add(raw_url: str | None) -> None:
+        if not raw_url:
+            return
+        cleaned = html.unescape(raw_url).strip()
+        if not cleaned or cleaned.startswith("data:"):
+            return
+        joined = urllib.parse.urljoin(base_url, cleaned)
+        if _is_candidate_usable(joined) and joined not in candidates:
+            candidates.append(joined)
+
+    # 1. OpenGraph & Twitter meta tags
+    meta_keys = ("og:image:secure_url", "og:image", "twitter:image", "twitter:image:src")
+    for key in meta_keys:
+        for pat in (
+            rf'<meta[^>]+(?:property|name)=["\']{re.escape(key)}["\'][^>]+content=["\']([^"\']+)["\']',
+            rf'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']{re.escape(key)}["\']',
+        ):
+            for m in re.finditer(pat, page_html, re.I):
+                add(m.group(1))
+
+    # 2. JSON-LD image fields
+    for m in re.finditer(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', page_html, re.I | re.S):
+        try:
+            payload = json.loads(html.unescape(m.group(1)))
+            found: list[str] = []
+            _extract_jsonld_images(payload, found)
+            for u in found:
+                add(u)
+        except Exception:
+            continue
+
+    # 3. First non-icon <img> inside <article> or <main>
+    for container_pat in (r"<article\b[^>]*>(.*?)</article>", r"<main\b[^>]*>(.*?)</main>"):
+        cm = re.search(container_pat, page_html, re.I | re.S)
+        if cm:
+            for im in re.finditer(r'<img\b[^>]+src=["\']([^"\']+)["\']', cm.group(1), re.I):
+                add(im.group(1))
+
+    return candidates
+
+
+def _download_image_http(img_url: str, referer: str) -> tuple[bytes, str, str] | None:
+    req = urllib.request.Request(
+        img_url,
+        headers={
+            "User-Agent": DESKTOP_UA,
+            "Accept": "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5",
+            "Referer": referer,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if resp.status >= 400:
+                return None
+            raw = resp.read(8 * 1024 * 1024)
+            if len(raw) < 4096:
+                return None
+            ct = resp.headers.get("Content-Type", "")
+            inferred = infer_image_mime_and_ext(raw, ct, img_url)
+            if not inferred:
+                return None
+            mime, ext = inferred
+            return raw, mime, ext
+    except Exception:
+        return None
+
+
+def _fetch_via_http(story_url: str) -> tuple[bytes, str, str] | None:
+    req = urllib.request.Request(
+        story_url,
+        headers={
+            "User-Agent": DESKTOP_UA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9,pt;q=0.8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if resp.status >= 400:
+                return None
+            final_url = resp.geturl() or story_url
+            page_html = resp.read(450_000).decode("utf-8", "ignore")
+    except Exception:
+        return None
+
+    for candidate in extract_candidate_image_urls(page_html, final_url):
+        dl = _download_image_http(candidate, final_url)
+        if dl:
+            return dl
+    return None
+
+
+def _fetch_via_playwright(stories_needed: list[dict], media_dir: Path) -> None:
+    """Use headless Chromium to extract editorial images for stories blocked by HTTP."""
+    if not stories_needed:
+        return
+    from playwright.sync_api import sync_playwright
+
+    js_extract = """() => {
+      const out = [];
+      const add = (u) => { if (u && !u.startsWith('data:')) out.push(u); };
+      for (const sel of [
+        'meta[property="og:image:secure_url"]',
+        'meta[property="og:image"]',
+        'meta[name="twitter:image"]',
+        'meta[name="twitter:image:src"]'
+      ]) {
+        const el = document.querySelector(sel);
+        if (el && el.content) add(el.content);
+      }
+      for (const sc of document.querySelectorAll('script[type="application/ld+json"]')) {
+        try {
+          const walk = (o) => {
+            if (!o || typeof o !== 'object') return;
+            if (typeof o.image === 'string') add(o.image);
+            else if (Array.isArray(o.image)) o.image.forEach(x => typeof x === 'string' ? add(x) : (x && x.url && add(x.url)));
+            else if (o.image && typeof o.image === 'object' && o.image.url) add(o.image.url);
+            Object.values(o).forEach(v => typeof v === 'object' && walk(v));
+          };
+          walk(JSON.parse(sc.textContent || '{}'));
+        } catch {}
+      }
+      const imgs = Array.from(document.querySelectorAll('article img, main img, img'))
+        .map(img => ({
+          src: img.currentSrc || img.src || '',
+          w: img.naturalWidth || 0,
+          h: img.naturalHeight || 0
+        }))
+        .filter(i => i.src && i.w >= 320 && i.h >= 180)
+        .filter(i => {
+          const ar = i.w / i.h;
+          return ar >= 0.5 && ar <= 3.0 && !/(logo|icon|avatar|favicon|sprite|pixel|spacer|placeholder|blank|1x1)/i.test(i.src);
+        })
+        .sort((a, b) => (b.w * b.h) - (a.w * a.h));
+      for (const i of imgs) add(i.src);
+      return out;
+    }"""
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        context = browser.new_context(
+            viewport={"width": 1280, "height": 800},
+            user_agent=DESKTOP_UA,
+        )
+        for story in stories_needed:
+            num = story["num"]
+            url = story["url"]
+            page = context.new_page()
+            saved = False
+            try:
+                page.goto(url, wait_until="domcontentloaded", timeout=20000)
+                page.wait_for_timeout(1500)
+                candidates = page.evaluate(js_extract) or []
+                for cand in candidates:
+                    joined = urllib.parse.urljoin(page.url or url, cand)
+                    if not _is_candidate_usable(joined):
+                        continue
+                    try:
+                        resp = page.request.get(joined, timeout=12000)
+                        if not resp.ok:
+                            continue
+                        raw = resp.body()
+                        if len(raw) < 4096:
+                            continue
+                        inferred = infer_image_mime_and_ext(raw, resp.headers.get("content-type", ""), joined)
+                        if not inferred:
+                            continue
+                        mime, ext = inferred
+                        dest = media_dir / f"{num}.{ext}"
+                        dest.write_bytes(raw)
+                        story["photo_uri"] = bytes_to_data_uri(raw, mime)
+                        story["photo_aspect"] = measure_image_aspect(raw)
+                        print(f"[MEDIA PW] {num} -> {dest.name} ({joined[:80]})")
+                        saved = True
+                        break
+                    except Exception:
+                        continue
+
+                if not saved:
+                    # Last resort: clean <article> or <main> region capture with chrome hidden
+                    page.add_style_tag(
+                        content="header, nav, aside, footer, [class*='cookie'], [class*='banner'] { display: none !important; }"
+                    )
+                    target = page.locator("article, main").first
+                    dest = media_dir / f"{num}.jpg"
+                    if target.count() > 0:
+                        box = target.bounding_box()
+                        if box and box["width"] >= 300 and box["height"] >= 200:
+                            clip_w = min(box["width"], 1100)
+                            clip_h = min(box["height"], 620)
+                            raw = page.screenshot(
+                                type="jpeg",
+                                quality=86,
+                                clip={"x": box["x"], "y": box["y"], "width": clip_w, "height": clip_h},
+                            )
+                            dest.write_bytes(raw)
+                            story["photo_uri"] = bytes_to_data_uri(raw, "image/jpeg")
+                            story["photo_aspect"] = measure_image_aspect(raw)
+                            print(f"[MEDIA PW-REGION] {num} -> {dest.name}")
+                            saved = True
+            except Exception as exc:
+                print(f"[MEDIA FAIL] {num} ({url}): {exc}")
+            finally:
+                page.close()
+        browser.close()
+
+
+def fetch_story_images(edition: dict, media_dir: Path, refresh: bool = False, no_fetch: bool = False) -> None:
+    """Populate story['photo_uri'] and story['photo_aspect'] using cache, HTTP, and Playwright fallback."""
+    media_dir.mkdir(parents=True, exist_ok=True)
+    need_pw: list[dict] = []
+
+    for story in edition["stories"]:
+        if story.get("photo_uri"):
+            continue
+        num = story["num"]
+        cached = sorted(media_dir.glob(f"{num}.*"))
+        if cached and not refresh:
+            uri, aspect = encode_image_file(cached[0])
+            story["photo_uri"] = uri
+            story["photo_aspect"] = aspect
+            print(f"[MEDIA CACHE] {num} -> {cached[0].name}")
+            continue
+        if no_fetch or not story.get("url"):
+            continue
+
+        dl = _fetch_via_http(story["url"])
+        if dl:
+            raw, mime, ext = dl
+            dest = media_dir / f"{num}.{ext}"
+            for old in cached:
+                old.unlink(missing_ok=True)
+            dest.write_bytes(raw)
+            story["photo_uri"] = bytes_to_data_uri(raw, mime)
+            story["photo_aspect"] = measure_image_aspect(raw)
+            print(f"[MEDIA HTTP] {num} -> {dest.name}")
+        else:
+            need_pw.append(story)
+
+    if need_pw and not no_fetch:
+        _fetch_via_playwright(need_pw, media_dir)
 
 
 def load_from_json(path: Path) -> dict:
@@ -138,6 +472,7 @@ def load_from_json(path: Path) -> dict:
             why_lines = [str(x).strip() for x in why_raw if str(x).strip()]
         else:
             why_lines = [x.strip() for x in str(why_raw).splitlines() if x.strip()]
+        photo_uri, photo_aspect = resolve_local_image(s.get("photo_path"), json_dir)
         stories.append(
             {
                 "num": str(s.get("num") or f"{idx:02d}"),
@@ -147,7 +482,8 @@ def load_from_json(path: Path) -> dict:
                 "source_cap_pt": f"{s['source_name']} · {s.get('source_date_pt', '')}".strip(" ·"),
                 "source_name": s["source_name"],
                 "url": s.get("url", ""),
-                "photo_uri": resolve_local_image(s.get("photo_path"), json_dir),
+                "photo_uri": photo_uri,
+                "photo_aspect": photo_aspect,
                 "brief_pt": s["brief_pt"],
                 "why_lines": why_lines,
                 "ig_summary_pt": s.get("ig_summary_pt", ""),
@@ -219,6 +555,7 @@ def load_from_html(path: Path) -> dict:
                 "source_name": source_name,
                 "url": url,
                 "photo_uri": None,
+                "photo_aspect": None,
                 "brief_pt": brief_pt,
                 "why_lines": why_lines,
                 "ig_summary_pt": "",
@@ -236,7 +573,7 @@ def load_from_html(path: Path) -> dict:
     }
 
 
-def compact_summary(story: dict, max_chars: int = 260) -> str:
+def compact_summary(story: dict, max_chars: int = 235) -> str:
     """Return a punchy 2-3 sentence PT-AO summary sized for IG readability."""
     custom = story.get("ig_summary_pt", "").strip()
     if custom:
@@ -255,12 +592,12 @@ def compact_summary(story: dict, max_chars: int = 260) -> str:
         else:
             break
     out = " ".join(picked).strip()
-    if len(out) > max_chars + 40:
+    if len(out) > max_chars + 35:
         out = out[:max_chars].rsplit(" ", 1)[0].rstrip(",;:") + "…"
     return out
 
 
-def compact_why(story: dict, max_chars: int = 165) -> str:
+def compact_why(story: dict, max_chars: int = 155) -> str:
     """Return a single crisp 'Porque importa' takeaway line."""
     custom = story.get("ig_why_pt", "").strip()
     if custom:
@@ -280,43 +617,6 @@ def compact_why(story: dict, max_chars: int = 165) -> str:
     return first[:max_chars].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
-def extract_stat_highlight(story: dict) -> tuple[str, str]:
-    """Extract a crisp PT-AO stat or key editorial pull-line for the Riso poster panel."""
-    custom = story.get("ig_stat_pt", "").strip()
-    if custom:
-        return custom, ""
-
-    combined = f"{story['title_pt']}. {story['brief_pt']}"
-    patterns = [
-        r"\b(\d+(?:[.,]\d+)?\s*%)\b",
-        r"\b(\d+(?:[.,]\d+)?\s*(?:segundos?|minutos?|horas?|dias?|meses?|anos?))\b",
-        r"\b(\d+(?:[.,]\d+)?\s*(?:embaixadas|consulados|arquivos|agentes|empresas|páginas|chips|tokens|mil|milhões|biliões))\b",
-        r"\b((?:19|20)\d{2})\b",
-    ]
-    for pat in patterns:
-        m = re.search(pat, combined, flags=re.I)
-        if m:
-            stat = m.group(1)
-            if len(stat) > 16:
-                stat = stat.split()[0]
-            # Grab the sentence containing the stat for context
-            sents = re.split(r"(?<=[.!?])\s+", combined)
-            ctx = ""
-            for s in sents:
-                if m.group(1) in s:
-                    ctx = s.strip()
-                    break
-            if len(ctx) > 95:
-                ctx = ctx[:95].rsplit(" ", 1)[0].rstrip(",;:") + "…"
-            return stat.upper(), ctx
-
-    lines = story.get("why_lines") or []
-    pull = lines[0] if lines else story["title_pt"]
-    if len(pull) > 95:
-        pull = pull[:95].rsplit(" ", 1)[0].rstrip(",;:") + "…"
-    return "", pull
-
-
 def story_accent(story: dict) -> str:
     reg = story["region_pt"].lower()
     if "angola" in reg:
@@ -328,6 +628,20 @@ def story_accent(story: dict) -> str:
     return "#0078bf"
 
 
+def render_framed_img(story: dict) -> str:
+    """Return smart-framed HTML for a story's real news image."""
+    uri = story.get("photo_uri")
+    if not uri:
+        return ""
+    aspect = story.get("photo_aspect")
+    if aspect is not None and (aspect < 1.25 or aspect > 2.25):
+        return (
+            f'<img class="img-blur" src="{uri}" alt="">'
+            f'<img class="img-contain" src="{uri}" alt="">'
+        )
+    return f'<img class="img-cover" src="{uri}" alt="">'
+
+
 def base_styles(font_faces: str, width: int, height: int) -> str:
     return f"""<style>
 {font_faces}
@@ -335,73 +649,75 @@ def base_styles(font_faces: str, width: int, height: int) -> str:
 *{{box-sizing:border-box;margin:0;padding:0}}
 html,body{{width:{width}px;height:{height}px;overflow:hidden;background:var(--paper);background-image:{GRAIN_BG};color:var(--navy);font-family:var(--sans)}}
 .slide{{position:relative;width:{width}px;height:{height}px;display:flex;flex-direction:column;overflow:hidden}}
-.chip{{display:inline-block;background:var(--yel);color:var(--navy);padding:8px 16px;font:700 22px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;transform:rotate(-1deg);border:2px solid var(--navy);box-shadow:4px 4px 0 var(--pink)}}
+.chip{{display:inline-block;background:var(--yel);color:var(--navy);padding:8px 16px;font:700 21px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;transform:rotate(-1deg);border:2px solid var(--navy);box-shadow:4px 4px 0 var(--pink)}}
 .reg-pill{{display:inline-block;background:var(--navy);color:var(--yel);padding:8px 14px;font:700 20px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
-.num-badge{{display:inline-block;background:var(--yel);color:var(--navy);border:2px solid var(--navy);padding:7px 14px;font:700 22px/1 var(--mono);letter-spacing:.05em}}
-.why-box{{background:var(--paper2);border:2px solid var(--navy);padding:22px 24px}}
-.why-lbl{{font:700 17px/1.1 var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}}
-.why-txt{{font:600 24px/1.36 var(--sans);color:var(--navy)}}
+.num-badge{{display:inline-block;background:var(--yel);color:var(--navy);border:2px solid var(--navy);padding:7px 14px;font:700 21px/1 var(--mono);letter-spacing:.05em}}
+.img-wrap{{position:relative;overflow:hidden;background:#12204a}}
+.img-cover{{display:block;width:100%;height:100%;object-fit:cover;object-position:center 22%}}
+.img-blur{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(22px) brightness(0.45);transform:scale(1.12)}}
+.img-contain{{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:contain}}
+.why-box{{background:var(--paper2);border:3px solid var(--navy);padding:18px 22px}}
+.why-lbl{{font:700 16px/1.1 var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}}
+.why-txt{{font:600 25px/1.34 var(--sans);color:var(--navy)}}
 </style>"""
 
 
 def render_story_html(edition: dict, story: dict, total: int, font_faces: str) -> str:
     acc = story_accent(story)
     title = story["title_pt"]
-    h_size = 60 if len(title) > 60 else 68
-    summary = compact_summary(story, max_chars=260)
-    why_text = compact_why(story, max_chars=165)
-    stat_big, stat_ctx = extract_stat_highlight(story)
+    if len(title) > 72:
+        h_size = 56
+    elif len(title) > 54:
+        h_size = 60
+    else:
+        h_size = 66
+    summary = compact_summary(story, max_chars=235)
+    why_text = compact_why(story, max_chars=155)
 
     if story.get("photo_uri"):
         media_html = (
             f'<div class="hero-photo" style="box-shadow:10px 10px 0 {acc}">'
-            f'<div class="hero-img"><img src="{story["photo_uri"]}" alt=""></div>'
-            f'<div class="photo-cap"><span>FOTO · {esc(story["source_cap_pt"])}</span><b>#{esc(story["num"])}</b></div>'
+            f'<div class="hero-img img-wrap">'
+            f'{render_framed_img(story)}'
+            f'<span class="corner-stamp">#{esc(story["num"])}</span>'
+            f'</div>'
+            f'<div class="photo-cap"><span>FONTE · {esc(story["source_cap_pt"])}</span><b>ED. {esc(edition["edition"])}</b></div>'
             f"</div>"
         )
     else:
-        stat_html = f'<div class="tb-stat">{esc(stat_big)}</div>' if stat_big else ""
-        ctx_html = f'<p class="tb-ctx">{esc(stat_ctx)}</p>' if stat_ctx else ""
         media_html = (
-            f'<div class="typo-banner" style="box-shadow:10px 10px 0 {acc}">'
-            f'<div class="tb-left"><div class="tb-num">{esc(story["num"])}</div></div>'
-            f'<div class="tb-right">'
-            f'<div class="tb-reg">{esc(story["region_pt"])}</div>'
-            f'{stat_html}{ctx_html}'
-            f'<div class="tb-src">FONTE · {esc(story["source_cap_pt"])}</div>'
-            f"</div></div>"
+            f'<div class="hero-fallback" style="box-shadow:10px 10px 0 {acc}">'
+            f'<div class="hf-num">#{esc(story["num"])}</div>'
+            f'<div class="hf-src">FONTE · {esc(story["source_cap_pt"])}</div>'
+            f"</div>"
         )
 
     why_block = ""
     if why_text:
         why_block = (
-            f'<div class="why-box" style="border-left:10px solid {acc};box-shadow:6px 6px 0 {acc}">'
+            f'<div class="why-box" style="border-left:10px solid {acc};box-shadow:7px 7px 0 {acc}">'
             f'<div class="why-lbl" style="color:{acc}">PORQUE IMPORTA</div>'
-            f'<div class="why-txt" style="font-size:27px;line-height:1.36">{esc(why_text)}</div>'
+            f'<div class="why-txt" style="font-size:26px;line-height:1.34">{esc(why_text)}</div>'
             f"</div>"
         )
 
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1920)}
 <style>
-.slide{{padding:165px 60px 185px;justify-content:space-between}}
-.top-row{{display:flex;align-items:center;justify-content:space-between;gap:16px}}
-.top-left{{display:flex;flex-wrap:wrap;align-items:center;gap:12px}}
-.story-main{{display:flex;flex-direction:column;gap:28px;flex:1;justify-content:center;padding:12px 0}}
-h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.98;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
+.slide{{padding:150px 56px 175px;justify-content:space-between;gap:24px}}
+.top-row{{display:flex;align-items:center;justify-content:space-between;gap:14px}}
+.top-left{{display:flex;flex-wrap:wrap;align-items:center;gap:10px}}
+.story-main{{display:flex;flex-direction:column;gap:26px;flex:1;justify-content:center;min-height:0}}
 .hero-photo{{border:3px solid var(--navy);background:#12204a}}
-.hero-img{{height:540px;overflow:hidden;background:#12204a}}
-.hero-img img{{display:block;width:100%;height:100%;object-fit:cover;object-position:center 20%}}
-.photo-cap{{background:var(--navy);color:#fff;padding:12px 18px;font:600 19px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center}}
-.photo-cap b{{color:var(--yel)}}
-.typo-banner{{background:var(--navy);color:#fff;border:3px solid var(--navy);padding:34px 32px;display:grid;grid-template-columns:190px 1fr;gap:26px;align-items:center;background-image:radial-gradient(rgba(255,232,0,.14) 1.2px,transparent 1.2px);background-size:14px 14px}}
-.tb-num{{font:700 140px/.82 var(--cond);color:var(--yel);text-shadow:6px 6px 0 var(--pink);text-align:center}}
-.tb-right{{display:flex;flex-direction:column;gap:12px;border-left:2px solid rgba(255,255,255,.22);padding-left:24px}}
-.tb-reg{{font:700 20px/1 var(--mono);color:var(--pink);text-transform:uppercase;letter-spacing:.08em}}
-.tb-stat{{display:inline-block;align-self:flex-start;background:var(--yel);color:var(--navy);padding:6px 14px;font:700 38px/1 var(--cond);letter-spacing:.02em}}
-.tb-ctx{{font:600 23px/1.32 var(--sans);color:#eef2ff}}
-.tb-src{{font:600 18px/1.2 var(--mono);color:var(--yel);margin-top:4px}}
-.brief{{font-size:32px;line-height:1.42;color:var(--navy);font-weight:500}}
-.foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:18px;font:700 21px/1 var(--mono);color:var(--navy)}}
+.hero-img{{width:100%;height:545px}}
+.corner-stamp{{position:absolute;top:16px;left:16px;z-index:2;background:var(--yel);color:var(--navy);border:2px solid var(--navy);box-shadow:4px 4px 0 var(--pink);padding:6px 12px;font:700 26px/1 var(--cond);letter-spacing:.03em}}
+.photo-cap{{background:var(--navy);color:#fff;padding:11px 18px;font:600 18px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center;gap:12px}}
+.photo-cap b{{color:var(--yel);flex:none}}
+.hero-fallback{{border:3px solid var(--navy);background:var(--navy);color:#fff;padding:34px 28px;display:flex;justify-content:space-between;align-items:center}}
+.hf-num{{font:700 96px/.9 var(--cond);color:var(--yel);text-shadow:5px 5px 0 var(--pink)}}
+.hf-src{{font:700 20px/1.3 var(--mono);color:#eef2ff;text-align:right}}
+h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.97;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
+.brief{{font-size:31px;line-height:1.38;color:var(--navy);font-weight:500}}
+.foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:16px;font:700 20px/1 var(--mono);color:var(--navy)}}
 .foot b{{background:var(--yel);padding:4px 8px;border:2px solid var(--navy)}}
 </style></head><body><div class="slide">
 <div class="top-row">
@@ -410,11 +726,11 @@ h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.98
     <span class="reg-pill">{esc(story["region_pt"])}</span>
     <span class="num-badge">{esc(story["num"])} / {total:02d}</span>
   </div>
-  <div>{STATIC_LOGO_SVG.format(size=84)}</div>
+  <div>{STATIC_LOGO_SVG.format(size=80)}</div>
 </div>
 <div class="story-main">
-  <h1>{esc(title)}</h1>
   {media_html}
+  <h1>{esc(title)}</h1>
   <p class="brief">{esc(summary)}</p>
   {why_block}
 </div>
@@ -425,33 +741,42 @@ h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.98
 def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
     stories = edition["stories"]
     teasers = stories[:3]
-    teaser_html = "".join(
-        f'<div class="t-item"><span class="t-num">{esc(s["num"])}</span>'
-        f'<div><span class="t-reg">{esc(s["region_pt"])}</span>'
-        f'<p class="t-title">{esc(s["title_pt"])}</p></div></div>'
-        for s in teasers
-    )
+    teaser_items = []
+    for s in teasers:
+        thumb = ""
+        if s.get("photo_uri"):
+            thumb = f'<div class="t-thumb img-wrap">{render_framed_img(s)}</div>'
+        teaser_items.append(
+            f'<div class="t-item{" has-thumb" if thumb else ""}">'
+            f'<span class="t-num">{esc(s["num"])}</span>'
+            f'<div><span class="t-reg">{esc(s["region_pt"])}</span>'
+            f'<p class="t-title">{esc(s["title_pt"])}</p></div>'
+            f"{thumb}</div>"
+        )
+    teaser_html = "".join(teaser_items)
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
-.slide{{padding:64px 68px 58px;justify-content:space-between}}
+.slide{{padding:60px 64px 54px;justify-content:space-between}}
 .top-row{{display:flex;justify-content:space-between;align-items:flex-start}}
 .eyebrow{{display:inline-block;background:var(--navy);color:var(--yel);padding:10px 18px;font:700 22px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
-.hero{{margin:8px 0}}
-.hero h1{{font-family:var(--cond);font-weight:700;font-size:138px;line-height:.9;color:var(--blue-t);text-transform:uppercase;text-shadow:8px 6px 0 var(--yel)}}
-.hero .sub{{margin-top:18px;display:inline-block;background:var(--yel);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:10px 20px;font:700 28px/1.1 var(--mono);text-transform:uppercase}}
-.teasers{{background:var(--paper2);border:3px solid var(--navy);box-shadow:10px 10px 0 var(--blue),-5px -5px 0 var(--yel);padding:26px 28px;display:flex;flex-direction:column;gap:20px}}
-.t-item{{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:start;padding-bottom:16px;border-bottom:2px dashed rgba(18,32,74,.25)}}
+.hero{{margin:6px 0}}
+.hero h1{{font-family:var(--cond);font-weight:700;font-size:136px;line-height:.9;color:var(--blue-t);text-transform:uppercase;text-shadow:8px 6px 0 var(--yel)}}
+.hero .sub{{margin-top:16px;display:inline-block;background:var(--yel);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:10px 20px;font:700 27px/1.1 var(--mono);text-transform:uppercase}}
+.teasers{{background:var(--paper2);border:3px solid var(--navy);box-shadow:10px 10px 0 var(--blue),-5px -5px 0 var(--yel);padding:24px 26px;display:flex;flex-direction:column;gap:18px}}
+.t-item{{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:center;padding-bottom:14px;border-bottom:2px dashed rgba(18,32,74,.25)}}
+.t-item.has-thumb{{grid-template-columns:56px 1fr 118px}}
 .t-item:last-child{{padding-bottom:0;border-bottom:0}}
-.t-num{{background:var(--navy);color:var(--yel);font:700 30px/1 var(--cond);text-align:center;padding:8px 0;border:2px solid var(--navy)}}
+.t-num{{background:var(--navy);color:var(--yel);font:700 30px/1 var(--cond);text-align:center;padding:10px 0;border:2px solid var(--navy)}}
 .t-reg{{display:inline-block;font:700 17px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--pink);margin-bottom:4px}}
-.t-title{{font:700 29px/1.14 var(--cond);color:var(--navy)}}
+.t-title{{font:700 28px/1.14 var(--cond);color:var(--navy)}}
+.t-thumb{{width:118px;height:74px;border:2px solid var(--navy);box-shadow:4px 4px 0 var(--yel)}}
 .cta-row{{display:flex;justify-content:space-between;align-items:center}}
 .swipe{{background:var(--yel);color:var(--navy);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:14px 24px;font:700 25px/1 var(--mono);text-transform:uppercase}}
 .handle{{font:700 24px/1 var(--mono);color:var(--navy)}}
 </style></head><body><div class="slide">
 <div class="top-row">
   <span class="eyebrow">AI NEWSLETTER BY KANDA IA · ED. {esc(edition["edition"])}</span>
-  <div>{STATIC_LOGO_SVG.format(size=104)}</div>
+  <div>{STATIC_LOGO_SVG.format(size=100)}</div>
 </div>
 <div class="hero">
   <h1>TOP 10<br>DE IA</h1>
@@ -468,38 +793,36 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
 def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total_slides: int, font_faces: str) -> str:
     acc = story_accent(story)
     title = story["title_pt"]
-    h_size = 50 if len(title) > 60 else 58
-    summary = compact_summary(story, max_chars=260)
-    why_text = compact_why(story, max_chars=165)
-    stat_big, stat_ctx = extract_stat_highlight(story)
+    if len(title) > 72:
+        h_size = 46
+    elif len(title) > 54:
+        h_size = 50
+    else:
+        h_size = 54
+    summary = compact_summary(story, max_chars=215)
+    why_text = compact_why(story, max_chars=145)
 
     if story.get("photo_uri"):
-        left_col = (
-            f'<div class="photo-col" style="box-shadow:9px 9px 0 {acc}">'
-            f'<div class="photo-frame"><img src="{story["photo_uri"]}" alt=""></div>'
-            f'<div class="photo-bar"><span>FOTO · {esc(story["source_name"])}</span><b>ED. {esc(edition["edition"])}</b></div>'
+        media_html = (
+            f'<div class="car-photo" style="box-shadow:8px 8px 0 {acc}">'
+            f'<div class="car-img img-wrap">{render_framed_img(story)}</div>'
+            f'<div class="car-bar"><span>FONTE · {esc(story["source_cap_pt"])}</span><b>#{esc(story["num"])}</b></div>'
             f"</div>"
         )
     else:
-        stat_block = f'<div class="tc-stat">{esc(stat_big)}</div>' if stat_big else ""
-        ctx_block = f'<p class="tc-ctx">{esc(stat_ctx)}</p>' if stat_ctx else ""
-        left_col = (
-            f'<div class="typo-col" style="box-shadow:9px 9px 0 {acc}">'
-            f'<div class="tc-top">{esc(story["region_pt"])} · ED. {esc(edition["edition"])}</div>'
-            f'<div class="tc-mid">'
-            f'<div class="tc-num">{esc(story["num"])}</div>'
-            f'{stat_block}{ctx_block}'
-            f'</div>'
-            f'<div class="tc-foot"><span>FONTE</span><strong>{esc(story["source_cap_pt"])}</strong></div>'
+        media_html = (
+            f'<div class="car-fallback" style="box-shadow:8px 8px 0 {acc}">'
+            f'<span class="cf-num">#{esc(story["num"])}</span>'
+            f'<span class="cf-src">FONTE · {esc(story["source_cap_pt"])}</span>'
             f"</div>"
         )
 
     why_block = ""
     if why_text:
         why_block = (
-            f'<div class="why-box" style="border-left:9px solid {acc};box-shadow:6px 6px 0 {acc}">'
-            f'<div class="why-lbl" style="color:{acc}">PORQUE IMPORTA</div>'
-            f'<div class="why-txt">{esc(why_text)}</div>'
+            f'<div class="why-box" style="padding:15px 20px;border-left:9px solid {acc};box-shadow:6px 6px 0 {acc}">'
+            f'<div class="why-lbl" style="color:{acc};font-size:15px;margin-bottom:5px">PORQUE IMPORTA</div>'
+            f'<div class="why-txt" style="font-size:22px;line-height:1.32">{esc(why_text)}</div>'
             f"</div>"
         )
 
@@ -510,27 +833,20 @@ def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total
 
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
-.slide{{padding:48px 56px 46px;justify-content:space-between;gap:22px}}
+.slide{{padding:44px 54px 40px;justify-content:space-between;gap:18px}}
 .top-row{{display:flex;justify-content:space-between;align-items:center}}
-.top-left{{display:flex;align-items:center;gap:12px}}
-h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.99;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
-.split{{display:grid;grid-template-columns:390px 1fr;gap:34px;align-items:stretch;flex:1;min-height:0}}
-.photo-col{{display:flex;flex-direction:column;border:3px solid var(--navy);background:#12204a;min-height:0}}
-.photo-frame{{flex:1;min-height:0;overflow:hidden}}
-.photo-frame img{{display:block;width:100%;height:100%;object-fit:cover;object-position:center 20%}}
-.photo-bar{{background:var(--navy);color:#fff;padding:12px 16px;font:600 17px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center;gap:8px}}
-.photo-bar b{{color:var(--yel);flex:none}}
-.typo-col{{display:flex;flex-direction:column;justify-content:space-between;border:3px solid var(--navy);background:var(--navy);color:#fff;padding:28px 26px;background-image:radial-gradient(rgba(255,232,0,.14) 1.2px,transparent 1.2px);background-size:14px 14px}}
-.tc-top{{font:700 18px/1 var(--mono);color:var(--pink);letter-spacing:.1em;text-transform:uppercase}}
-.tc-mid{{display:flex;flex-direction:column;gap:16px}}
-.tc-num{{font:700 148px/.84 var(--cond);color:var(--yel);text-shadow:6px 6px 0 var(--pink)}}
-.tc-stat{{display:inline-block;align-self:flex-start;background:var(--yel);color:var(--navy);padding:7px 14px;font:700 34px/1 var(--cond);letter-spacing:.02em}}
-.tc-ctx{{font:600 22px/1.34 var(--sans);color:#eef2ff}}
-.tc-foot{{border-top:2px solid rgba(255,255,255,.25);padding-top:14px;display:flex;flex-direction:column;gap:4px;font-family:var(--mono)}}
-.tc-foot span{{font-size:14px;color:var(--yel);letter-spacing:.08em}}
-.tc-foot strong{{font-size:18px;color:#fff;line-height:1.25}}
-.text-col{{display:flex;flex-direction:column;justify-content:center;gap:28px;min-width:0;padding:4px 0}}
-.brief{{font-size:29px;line-height:1.42;color:var(--navy);font-weight:500}}
+.top-left{{display:flex;align-items:center;gap:10px}}
+.ed-pill{{background:var(--paper2);border:2px solid var(--navy);padding:7px 12px;font:700 18px/1 var(--mono);color:var(--navy)}}
+.stack{{display:flex;flex-direction:column;gap:18px;flex:1;justify-content:center;min-height:0}}
+.car-photo{{border:3px solid var(--navy);background:#12204a}}
+.car-img{{width:100%;height:465px}}
+.car-bar{{background:var(--navy);color:#fff;padding:10px 16px;font:600 17px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center;gap:10px}}
+.car-bar b{{color:var(--yel);flex:none}}
+.car-fallback{{border:3px solid var(--navy);background:var(--navy);color:#fff;padding:28px 24px;display:flex;justify-content:space-between;align-items:center}}
+.cf-num{{font:700 74px/.9 var(--cond);color:var(--yel);text-shadow:4px 4px 0 var(--pink)}}
+.cf-src{{font:700 18px/1.3 var(--mono);color:#eef2ff}}
+h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.98;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
+.brief{{font-size:26px;line-height:1.36;color:var(--navy);font-weight:500}}
 .foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:14px}}
 .dots{{display:flex;gap:8px;align-items:center}}
 .dot{{width:12px;height:12px;border:2px solid var(--navy);background:transparent}}
@@ -541,16 +857,15 @@ h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.99
   <div class="top-left">
     <span class="num-badge">{esc(story["num"])} / {len(edition["stories"]):02d}</span>
     <span class="reg-pill">{esc(story["region_pt"])}</span>
+    <span class="ed-pill">ED. {esc(edition["edition"])}</span>
   </div>
-  <div>{STATIC_LOGO_SVG.format(size=72)}</div>
+  <div>{STATIC_LOGO_SVG.format(size=66)}</div>
 </div>
-<h1>{esc(title)}</h1>
-<div class="split">
-  {left_col}
-  <div class="text-col">
-    <p class="brief">{esc(summary)}</p>
-    {why_block}
-  </div>
+<div class="stack">
+  {media_html}
+  <h1>{esc(title)}</h1>
+  <p class="brief">{esc(summary)}</p>
+  {why_block}
 </div>
 <div class="foot">
   <div class="dots">{dots}</div>
@@ -645,12 +960,23 @@ pre{{background:#12204a;color:#ffe800;padding:18px;white-space:pre-wrap;font:14p
 </body></html>"""
 
 
-def render_pack(edition: dict, out_dir: Path, no_render: bool = False) -> None:
+def render_pack(
+    edition: dict,
+    out_dir: Path,
+    no_render: bool = False,
+    refresh_media: bool = False,
+    no_fetch: bool = False,
+) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     car_dir = out_dir / "carousel"
     sto_dir = out_dir / "stories"
+    media_dir = out_dir / "media"
     car_dir.mkdir(parents=True, exist_ok=True)
     sto_dir.mkdir(parents=True, exist_ok=True)
+
+    fetch_story_images(edition, media_dir, refresh=refresh_media, no_fetch=no_fetch)
+    resolved_count = sum(1 for s in edition["stories"] if s.get("photo_uri"))
+    print(f"Story images resolved: {resolved_count}/{len(edition['stories'])}")
 
     stories = edition["stories"]
     font_faces = extract_font_faces()
@@ -687,11 +1013,14 @@ def render_pack(edition: dict, out_dir: Path, no_render: bool = False) -> None:
 
     if no_render:
         print(f"Dry pack (no-render) written to {out_dir}")
-        return
+        return 0
 
     from playwright.sync_api import sync_playwright
 
     overflows: list[str] = []
+    broken_imgs: list[str] = []
+    img_check_js = "Array.from(document.images).filter(i => !i.complete || i.naturalWidth === 0).length"
+
     with sync_playwright() as p:
         browser = p.chromium.launch()
         car_page = browser.new_page(viewport={"width": 1080, "height": 1350}, device_scale_factor=1)
@@ -700,6 +1029,9 @@ def render_pack(edition: dict, out_dir: Path, no_render: bool = False) -> None:
             sh = car_page.evaluate("document.documentElement.scrollHeight")
             if sh > 1352:
                 overflows.append(f"carousel/{name}: scrollHeight={sh} > 1350")
+            bad = car_page.evaluate(img_check_js)
+            if bad:
+                broken_imgs.append(f"carousel/{name}: {bad} broken image(s)")
             car_page.screenshot(path=str(car_dir / name))
 
         sto_page = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=1)
@@ -708,6 +1040,9 @@ def render_pack(edition: dict, out_dir: Path, no_render: bool = False) -> None:
             sh = sto_page.evaluate("document.documentElement.scrollHeight")
             if sh > 1922:
                 overflows.append(f"stories/{name}: scrollHeight={sh} > 1920")
+            bad = sto_page.evaluate(img_check_js)
+            if bad:
+                broken_imgs.append(f"stories/{name}: {bad} broken image(s)")
             sto_page.screenshot(path=str(sto_dir / name))
         browser.close()
 
@@ -719,12 +1054,22 @@ def render_pack(edition: dict, out_dir: Path, no_render: bool = False) -> None:
     else:
         print("Overflow check: 0 overflows")
 
+    if broken_imgs:
+        print("BROKEN IMAGE ERRORS:")
+        for b in broken_imgs:
+            print(" ", b)
+        return 1
+    print("Image render check: 0 broken images")
+    return 0
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build Kanda IA Instagram Stories + Carousel pack.")
     parser.add_argument("source", type=Path, help="Path to edition.json or built newsletter/YYYY-MM-DD/index.html")
     parser.add_argument("--out", type=Path, required=True, help="Output directory for the IG pack")
     parser.add_argument("--no-render", action="store_true", help="Write caption.txt and preview.html without rendering PNGs")
+    parser.add_argument("--refresh-media", action="store_true", help="Re-download cached story images")
+    parser.add_argument("--no-fetch", action="store_true", help="Skip network image fetching (use local/cache only)")
     args = parser.parse_args()
 
     src = args.source.resolve()
@@ -733,8 +1078,13 @@ def main() -> int:
     else:
         edition = load_from_html(src)
 
-    render_pack(edition, args.out.resolve(), no_render=args.no_render)
-    return 0
+    return render_pack(
+        edition,
+        args.out.resolve(),
+        no_render=args.no_render,
+        refresh_media=args.refresh_media,
+        no_fetch=args.no_fetch,
+    )
 
 
 if __name__ == "__main__":
