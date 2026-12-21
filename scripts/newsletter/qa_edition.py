@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Run editorial, privacy, and preview/live QA checks on a built Kanda IA newsletter edition."""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import http.server
+import re
+import socketserver
+import threading
+from pathlib import Path
+
+REQUIRED_FILES = [
+    "index.html",
+    "en/index.html",
+    "email.html",
+    "whatsapp-pt.txt",
+    "whatsapp-en.txt",
+    "kanda-still.png",
+]
+BANNED_PHRASES = ["na prática", "em português claro", "ai x brief", "formsubmit"]
+PRIVATE_STRINGS = ["bedri", "bayyurt", "bedrialexandre", "firstmate", "local file only"]
+PROCESS_NOTES = ["status:", "story cap", "sourcing method", "verification disclaimer"]
+
+
+def check_edition(edition_dir: Path, preview: bool) -> list[str]:
+    errors: list[str] = []
+    for rel in REQUIRED_FILES:
+        if not (edition_dir / rel).is_file():
+            errors.append(f"Missing required file: {rel}")
+    if errors:
+        return errors
+
+    text_files = ["index.html", "en/index.html", "email.html", "whatsapp-pt.txt", "whatsapp-en.txt"]
+    for rel in text_files:
+        raw = (edition_dir / rel).read_text(encoding="utf-8")
+        no_data = re.sub(r'data:[^"\')\s>]+', "", raw)
+        if preview:
+            no_data = no_data.replace("https://bayyurt.github.io/kanda-preview/", "https://PREVIEW_HOST/")
+        low = no_data.lower()
+
+        for phrase in BANNED_PHRASES:
+            if phrase in low:
+                errors.append(f"{rel}: banned phrase found: {phrase!r}")
+        for priv in PRIVATE_STRINGS:
+            if priv in low:
+                errors.append(f"{rel}: private string found: {priv!r}")
+        for note in PROCESS_NOTES:
+            if note in low:
+                errors.append(f"{rel}: internal process note found: {note!r}")
+
+    email_html = (edition_dir / "email.html").read_text(encoding="utf-8").lower()
+    if "<script" in email_html:
+        errors.append("email.html: <script> tags are not allowed in email HTML")
+
+    for page_rel in ("index.html", "en/index.html"):
+        html_text = (edition_dir / page_rel).read_text(encoding="utf-8")
+        has_noindex = 'name="robots" content="noindex"' in html_text
+        has_signup = "/assets/signup.js" in html_text
+        if preview:
+            if not has_noindex:
+                errors.append(f"{page_rel}: --preview requires <meta name=\"robots\" content=\"noindex\">")
+            if has_signup:
+                errors.append(f"{page_rel}: --preview must not load /assets/signup.js")
+        else:
+            if has_noindex:
+                errors.append(f"{page_rel}: live edition must not contain noindex")
+            if "/assets/signup.js?v=7" not in html_text:
+                errors.append(f"{page_rel}: live edition must load /assets/signup.js?v=7")
+
+        sources_m = re.search(r'<ol class="sources">(.*?)</ol>', html_text, re.S)
+        if not sources_m:
+            errors.append(f"{page_rel}: missing <ol class=\"sources\">")
+        else:
+            hrefs = re.findall(r'href="([^"]+)"', sources_m.group(1))
+            if not hrefs:
+                errors.append(f"{page_rel}: <ol class=\"sources\"> has no links")
+            for href in hrefs:
+                if not href.startswith("https://"):
+                    errors.append(f"{page_rel}: source link must start with https:// ({href})")
+
+    return errors
+
+
+def capture_screenshots(edition_dir: Path, shots_dir: Path) -> None:
+    from playwright.sync_api import sync_playwright
+
+    shots_dir.mkdir(parents=True, exist_ok=True)
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(edition_dir))
+
+    class QuietServer(socketserver.TCPServer):
+        allow_reuse_address = True
+
+    with QuietServer(("127.0.0.1", 0), handler) as httpd:
+        port = httpd.server_address[1]
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                for lang_slug, route in [("pt", "/"), ("en", "/en/")]:
+                    for device, (w, h) in [("phone", (390, 844)), ("desktop", (1280, 800))]:
+                        page = browser.new_page(viewport={"width": w, "height": h})
+                        page.goto(f"http://127.0.0.1:{port}{route}", wait_until="domcontentloaded")
+                        page.wait_for_timeout(1200)
+                        page.screenshot(path=str(shots_dir / f"{lang_slug}-{device}.png"), full_page=True)
+                        page.close()
+                browser.close()
+        finally:
+            httpd.shutdown()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="QA check a built Kanda IA newsletter edition.")
+    parser.add_argument("edition_dir", type=Path, help="Built edition directory")
+    parser.add_argument("--preview", action="store_true", help="Validate as noindex preview")
+    parser.add_argument("--screenshots", type=Path, help="Optional directory to save phone/desktop screenshots")
+    args = parser.parse_args()
+
+    errors = check_edition(args.edition_dir, args.preview)
+    if errors:
+        for err in errors:
+            print(f"ERROR: {err}")
+        return 1
+
+    if args.screenshots:
+        capture_screenshots(args.edition_dir, args.screenshots)
+        print(f"Screenshots saved to {args.screenshots}")
+
+    print(f"QA PASSED: {args.edition_dir} (preview={args.preview})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
