@@ -1,3 +1,23 @@
 __pycache__/
 *.pyc
 .venv/
+
+# private local config
+.env
+.env.*
+.dev.vars*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# backups and local scratch
+*.bak
+*.orig
+screenshots/
+scratch/
+*.log
+
+# data exports and backups (never commit)
+*.csv
+*.mbox
