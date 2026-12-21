@@ -1,0 +1,57 @@
+{
+  "edition": 99,
+  "date": "2026-12-30",
+  "title_date": "30 Dec 2026",
+  "date_pt": "qua 30 dez 2026",
+  "date_en": "Wed 30 Dec 2026",
+  "window_pt": "28 – 30 dez 2026",
+  "window_en": "28 – 30 Dec 2026",
+  "tldr_pt": "Exemplo de validação do gerador da newsletter: duas histórias de teste em português e inglês para verificar o layout Riso Mainframe.",
+  "tldr_en": "Sample newsletter builder smoke test: two placeholder stories in Portuguese and English to verify the Riso Mainframe layout.",
+  "weather": {
+    "temp_pt": "28,4",
+    "temp_en": "28.4",
+    "cond_pt": "Parcialmente nublado",
+    "cond_en": "Partly cloudy"
+  },
+  "stories": [
+    {
+      "num": "01",
+      "region_pt": "Angola",
+      "region_en": "Angola",
+      "tape": "b",
+      "title_pt": "Exemplo de notícia local em Angola para teste de geração",
+      "title_en": "Sample Angola local news story for build verification",
+      "source_name": "Kanda IA Sample",
+      "source_date_pt": "30 dez 2026",
+      "source_date_en": "30 Dec 2026",
+      "url": "https://kandaia.ao/newsletter/",
+      "brief_pt": "Este cartão serve apenas para validar a geração automática de HTML, email e texto WhatsApp sem alterar edições reais.",
+      "brief_en": "This card is only used to validate automated HTML, email and WhatsApp generation without touching real editions.",
+      "why_pt": [
+        "Garante que o template Riso Mainframe compila sem erros.",
+        "Confirma que as versões PT e EN ficam separadas."
+      ],
+      "why_en": [
+        "Ensures the Riso Mainframe template builds cleanly.",
+        "Confirms PT and EN versions stay separated."
+      ]
+    },
+    {
+      "num": "02",
+      "region_pt": "Mundo",
+      "region_en": "World",
+      "tape": "y",
+      "title_pt": "Exemplo de notícia global de IA para teste de fontes",
+      "title_en": "Sample global AI story for source list verification",
+      "source_name": "Kanda IA Docs",
+      "source_date_pt": "29 dez 2026",
+      "source_date_en": "29 Dec 2026",
+      "url": "https://kandaia.ao/aprender/",
+      "brief_pt": "Segundo cartão de exemplo para validar a numeração sequencial, os links de fontes e os verificadores de qualidade.",
+      "brief_en": "Second sample card to verify sequential numbering, source links and quality checks.",
+      "why_pt": "Mantém a estrutura de cartões e fontes consistente em todas as edições.",
+      "why_en": "Keeps card and source-list structure consistent across editions."
+    }
+  ]
+}
