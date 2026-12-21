@@ -107,24 +107,25 @@ def strip_tags(raw: str) -> str:
     return html.unescape(text).strip()
 
 
-def resolve_snip_uri(story: dict, json_dir: Path) -> str | None:
-    if story.get("snip_uri"):
-        return story["snip_uri"]
-    snip_path = story.get("snip_path")
-    if not snip_path:
+def encode_image_file(path: Path) -> str:
+    ext = path.suffix.lower().lstrip(".")
+    mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext or 'png'}"
+    b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{b64}"
+
+
+def resolve_local_image(rel_or_abs: str | None, base_dir: Path) -> str | None:
+    if not rel_or_abs:
         return None
-    candidate = Path(snip_path)
+    candidate = Path(rel_or_abs)
     if not candidate.is_absolute():
-        if (json_dir / candidate).is_file():
-            candidate = json_dir / candidate
+        if (base_dir / candidate).is_file():
+            candidate = base_dir / candidate
         elif (REPO_ROOT / candidate).is_file():
             candidate = REPO_ROOT / candidate
     if not candidate.is_file():
         return None
-    ext = candidate.suffix.lower().lstrip(".")
-    mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext or 'png'}"
-    b64 = base64.b64encode(candidate.read_bytes()).decode("ascii")
-    return f"data:{mime};base64,{b64}"
+    return encode_image_file(candidate)
 
 
 def load_from_json(path: Path) -> dict:
@@ -146,9 +147,12 @@ def load_from_json(path: Path) -> dict:
                 "source_cap_pt": f"{s['source_name']} · {s.get('source_date_pt', '')}".strip(" ·"),
                 "source_name": s["source_name"],
                 "url": s.get("url", ""),
-                "snip_uri": resolve_snip_uri(s, json_dir),
+                "photo_uri": resolve_local_image(s.get("photo_path"), json_dir),
                 "brief_pt": s["brief_pt"],
                 "why_lines": why_lines,
+                "ig_summary_pt": s.get("ig_summary_pt", ""),
+                "ig_why_pt": s.get("ig_why_pt", ""),
+                "ig_stat_pt": s.get("ig_stat_pt", ""),
             }
         )
     return {
@@ -176,10 +180,10 @@ def load_from_html(path: Path) -> dict:
 
     top10_m = re.search(r'<section id="top10".*?</section>', raw, re.S)
     if not top10_m:
-        raise RuntimeError(f"Could not find <section id=\"top10\"> in {path}")
+        raise RuntimeError(f'Could not find <section id="top10"> in {path}')
     cards = re.findall(r'<article class="card">.*?</article>', top10_m.group(0), re.S)
     if not cards:
-        raise RuntimeError(f"No <article class=\"card\"> found inside #top10 in {path}")
+        raise RuntimeError(f'No <article class="card"> found inside #top10 in {path}')
 
     stories = []
     for idx, card in enumerate(cards, 1):
@@ -193,9 +197,6 @@ def load_from_html(path: Path) -> dict:
         num = html.unescape(num_m.group(1)).strip() if num_m else f"{idx:02d}"
         title_pt = strip_tags(num_m.group(2)) if num_m else ""
 
-        shot_m = re.search(r'<figure class="shot">.*?<img src="([^"]+)"', card, re.S)
-        snip_uri = shot_m.group(1) if shot_m else None
-
         cap_m = re.search(r'<a class="cap" href="([^"]+)"[^>]*><span lang="pt">(.*?)</span>', card, re.S)
         url = html.unescape(cap_m.group(1)) if cap_m else ""
         source_cap_pt = strip_tags(cap_m.group(2)) if cap_m else ""
@@ -204,10 +205,8 @@ def load_from_html(path: Path) -> dict:
         brief_m = re.search(r'<p class="brief"><span lang="pt">(.*?)</span><span lang="en">', card, re.S)
         brief_pt = strip_tags(brief_m.group(1)) if brief_m else ""
 
-        why_m = re.search(r'<p class="why">.*?<span lang="pt">(.*?)</span><span lang="en">', card, re.S)
-        # Note: the first <span lang="pt"> inside .why is "Porque importa:", the second is the body.
         why_all = re.findall(r'<p class="why">.*?</b>\s*<span lang="pt">(.*?)</span><span lang="en">', card, re.S)
-        why_raw = why_all[0] if why_all else (why_m.group(1) if why_m else "")
+        why_raw = why_all[0] if why_all else ""
         why_lines = [line.strip() for line in strip_tags(why_raw).splitlines() if line.strip()]
 
         stories.append(
@@ -219,9 +218,12 @@ def load_from_html(path: Path) -> dict:
                 "source_cap_pt": source_cap_pt,
                 "source_name": source_name,
                 "url": url,
-                "snip_uri": snip_uri,
+                "photo_uri": None,
                 "brief_pt": brief_pt,
                 "why_lines": why_lines,
+                "ig_summary_pt": "",
+                "ig_why_pt": "",
+                "ig_stat_pt": "",
             }
         )
 
@@ -234,16 +236,96 @@ def load_from_html(path: Path) -> dict:
     }
 
 
-def story_accent(story: dict) -> tuple[str, str]:
-    """Return (accent_hex, soft_bg_rgba) per region/tape."""
+def compact_summary(story: dict, max_chars: int = 260) -> str:
+    """Return a punchy 2-3 sentence PT-AO summary sized for IG readability."""
+    custom = story.get("ig_summary_pt", "").strip()
+    if custom:
+        return custom
+    text = re.sub(r"\s+", " ", story["brief_pt"]).strip()
+    if len(text) <= max_chars:
+        return text
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    picked: list[str] = []
+    for sent in sentences:
+        candidate = " ".join(picked + [sent]).strip()
+        if len(candidate) <= max_chars or not picked:
+            picked.append(sent)
+            if len(picked) == 3:
+                break
+        else:
+            break
+    out = " ".join(picked).strip()
+    if len(out) > max_chars + 40:
+        out = out[:max_chars].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return out
+
+
+def compact_why(story: dict, max_chars: int = 165) -> str:
+    """Return a single crisp 'Porque importa' takeaway line."""
+    custom = story.get("ig_why_pt", "").strip()
+    if custom:
+        return custom
+    lines = story.get("why_lines") or []
+    if not lines:
+        return ""
+    for line in lines:
+        if "angola" in line.lower() and len(line) <= max_chars:
+            return line
+    for line in lines:
+        if len(line) <= max_chars:
+            return line
+    first = lines[0]
+    if len(first) <= max_chars + 25:
+        return first
+    return first[:max_chars].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def extract_stat_highlight(story: dict) -> tuple[str, str]:
+    """Extract a crisp PT-AO stat or key editorial pull-line for the Riso poster panel."""
+    custom = story.get("ig_stat_pt", "").strip()
+    if custom:
+        return custom, ""
+
+    combined = f"{story['title_pt']}. {story['brief_pt']}"
+    patterns = [
+        r"\b(\d+(?:[.,]\d+)?\s*%)\b",
+        r"\b(\d+(?:[.,]\d+)?\s*(?:segundos?|minutos?|horas?|dias?|meses?|anos?))\b",
+        r"\b(\d+(?:[.,]\d+)?\s*(?:embaixadas|consulados|arquivos|agentes|empresas|páginas|chips|tokens|mil|milhões|biliões))\b",
+        r"\b((?:19|20)\d{2})\b",
+    ]
+    for pat in patterns:
+        m = re.search(pat, combined, flags=re.I)
+        if m:
+            stat = m.group(1)
+            if len(stat) > 16:
+                stat = stat.split()[0]
+            # Grab the sentence containing the stat for context
+            sents = re.split(r"(?<=[.!?])\s+", combined)
+            ctx = ""
+            for s in sents:
+                if m.group(1) in s:
+                    ctx = s.strip()
+                    break
+            if len(ctx) > 95:
+                ctx = ctx[:95].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+            return stat.upper(), ctx
+
+    lines = story.get("why_lines") or []
+    pull = lines[0] if lines else story["title_pt"]
+    if len(pull) > 95:
+        pull = pull[:95].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return "", pull
+
+
+def story_accent(story: dict) -> str:
     reg = story["region_pt"].lower()
     if "angola" in reg:
-        return "#0078bf", "rgba(0,120,191,.10)"
+        return "#0078bf"
     if "áfrica" in reg or "africa" in reg:
-        return "#ff48b0", "rgba(255,72,176,.10)"
+        return "#ff48b0"
     if story.get("tape") == "p":
-        return "#ff48b0", "rgba(255,72,176,.10)"
-    return "#0078bf", "rgba(0,120,191,.10)"
+        return "#ff48b0"
+    return "#0078bf"
 
 
 def base_styles(font_faces: str, width: int, height: int) -> str:
@@ -256,50 +338,69 @@ html,body{{width:{width}px;height:{height}px;overflow:hidden;background:var(--pa
 .chip{{display:inline-block;background:var(--yel);color:var(--navy);padding:8px 16px;font:700 22px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;transform:rotate(-1deg);border:2px solid var(--navy);box-shadow:4px 4px 0 var(--pink)}}
 .reg-pill{{display:inline-block;background:var(--navy);color:var(--yel);padding:8px 14px;font:700 20px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
 .num-badge{{display:inline-block;background:var(--yel);color:var(--navy);border:2px solid var(--navy);padding:7px 14px;font:700 22px/1 var(--mono);letter-spacing:.05em}}
-.shot-box{{border:3px solid var(--navy);background:#fff;overflow:hidden}}
-.shot-box img{{display:block;width:100%;height:auto;max-width:100%}}
-.src-bar{{background:var(--navy);color:#fff;padding:10px 16px;font:600 19px/1.2 var(--mono);letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}}
-.src-bar b{{color:var(--yel)}}
-.why-box{{background:var(--paper2);border:2px solid var(--navy);padding:20px 24px}}
-.why-lbl{{font:700 18px/1.1 var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}}
-.why-txt{{font:600 24px/1.35 var(--sans);color:var(--navy)}}
+.why-box{{background:var(--paper2);border:2px solid var(--navy);padding:22px 24px}}
+.why-lbl{{font:700 17px/1.1 var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}}
+.why-txt{{font:600 24px/1.36 var(--sans);color:var(--navy)}}
 </style>"""
 
 
 def render_story_html(edition: dict, story: dict, total: int, font_faces: str) -> str:
-    acc, _ = story_accent(story)
+    acc = story_accent(story)
     title = story["title_pt"]
-    h_size = 52 if len(title) > 68 else 60
-    brief = story["brief_pt"]
-    b_size = 26 if len(brief) > 220 else 28
-    why_html = "<br>".join(esc(line) for line in story["why_lines"]) if story["why_lines"] else ""
+    h_size = 60 if len(title) > 60 else 68
+    summary = compact_summary(story, max_chars=260)
+    why_text = compact_why(story, max_chars=165)
+    stat_big, stat_ctx = extract_stat_highlight(story)
 
-    shot_html = ""
-    if story.get("snip_uri"):
-        shot_html = (
-            f'<div class="shot-wrap" style="width:100%;box-shadow:9px 9px 0 {acc}">'
-            f'<div class="shot-box"><img src="{story["snip_uri"]}" alt=""></div>'
-            f'<div class="src-bar"><span>FONTE · {esc(story["source_cap_pt"])}</span><b>#{esc(story["num"])}</b></div>'
+    if story.get("photo_uri"):
+        media_html = (
+            f'<div class="hero-photo" style="box-shadow:10px 10px 0 {acc}">'
+            f'<div class="hero-img"><img src="{story["photo_uri"]}" alt=""></div>'
+            f'<div class="photo-cap"><span>FOTO · {esc(story["source_cap_pt"])}</span><b>#{esc(story["num"])}</b></div>'
             f"</div>"
+        )
+    else:
+        stat_html = f'<div class="tb-stat">{esc(stat_big)}</div>' if stat_big else ""
+        ctx_html = f'<p class="tb-ctx">{esc(stat_ctx)}</p>' if stat_ctx else ""
+        media_html = (
+            f'<div class="typo-banner" style="box-shadow:10px 10px 0 {acc}">'
+            f'<div class="tb-left"><div class="tb-num">{esc(story["num"])}</div></div>'
+            f'<div class="tb-right">'
+            f'<div class="tb-reg">{esc(story["region_pt"])}</div>'
+            f'{stat_html}{ctx_html}'
+            f'<div class="tb-src">FONTE · {esc(story["source_cap_pt"])}</div>'
+            f"</div></div>"
         )
 
     why_block = ""
-    if why_html:
+    if why_text:
         why_block = (
             f'<div class="why-box" style="border-left:10px solid {acc};box-shadow:6px 6px 0 {acc}">'
             f'<div class="why-lbl" style="color:{acc}">PORQUE IMPORTA</div>'
-            f'<div class="why-txt">{why_html}</div>'
+            f'<div class="why-txt" style="font-size:27px;line-height:1.36">{esc(why_text)}</div>'
             f"</div>"
         )
 
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1920)}
 <style>
-.slide{{padding:165px 68px 185px;justify-content:space-between}}
+.slide{{padding:165px 60px 185px;justify-content:space-between}}
 .top-row{{display:flex;align-items:center;justify-content:space-between;gap:16px}}
 .top-left{{display:flex;flex-wrap:wrap;align-items:center;gap:12px}}
-.story-main{{display:flex;flex-direction:column;gap:22px;flex:1;justify-content:center;padding:12px 0}}
-h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:1.02;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
-.brief{{font-size:{b_size}px;line-height:1.38;color:var(--navy);font-weight:500}}
+.story-main{{display:flex;flex-direction:column;gap:28px;flex:1;justify-content:center;padding:12px 0}}
+h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.98;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
+.hero-photo{{border:3px solid var(--navy);background:#12204a}}
+.hero-img{{height:540px;overflow:hidden;background:#12204a}}
+.hero-img img{{display:block;width:100%;height:100%;object-fit:cover;object-position:center 20%}}
+.photo-cap{{background:var(--navy);color:#fff;padding:12px 18px;font:600 19px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center}}
+.photo-cap b{{color:var(--yel)}}
+.typo-banner{{background:var(--navy);color:#fff;border:3px solid var(--navy);padding:34px 32px;display:grid;grid-template-columns:190px 1fr;gap:26px;align-items:center;background-image:radial-gradient(rgba(255,232,0,.14) 1.2px,transparent 1.2px);background-size:14px 14px}}
+.tb-num{{font:700 140px/.82 var(--cond);color:var(--yel);text-shadow:6px 6px 0 var(--pink);text-align:center}}
+.tb-right{{display:flex;flex-direction:column;gap:12px;border-left:2px solid rgba(255,255,255,.22);padding-left:24px}}
+.tb-reg{{font:700 20px/1 var(--mono);color:var(--pink);text-transform:uppercase;letter-spacing:.08em}}
+.tb-stat{{display:inline-block;align-self:flex-start;background:var(--yel);color:var(--navy);padding:6px 14px;font:700 38px/1 var(--cond);letter-spacing:.02em}}
+.tb-ctx{{font:600 23px/1.32 var(--sans);color:#eef2ff}}
+.tb-src{{font:600 18px/1.2 var(--mono);color:var(--yel);margin-top:4px}}
+.brief{{font-size:32px;line-height:1.42;color:var(--navy);font-weight:500}}
 .foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:18px;font:700 21px/1 var(--mono);color:var(--navy)}}
 .foot b{{background:var(--yel);padding:4px 8px;border:2px solid var(--navy)}}
 </style></head><body><div class="slide">
@@ -313,8 +414,8 @@ h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:1.0
 </div>
 <div class="story-main">
   <h1>{esc(title)}</h1>
-  {shot_html}
-  <p class="brief">{esc(brief)}</p>
+  {media_html}
+  <p class="brief">{esc(summary)}</p>
   {why_block}
 </div>
 <div class="foot"><span>kandaia.ao/ig · @kandaia.ao</span><b>#KandaIA</b></div>
@@ -365,28 +466,40 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
 
 
 def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total_slides: int, font_faces: str) -> str:
-    acc, _ = story_accent(story)
+    acc = story_accent(story)
     title = story["title_pt"]
-    h_size = 44 if len(title) > 66 else 50
-    brief = story["brief_pt"]
-    b_size = 22 if len(brief) > 220 else 24
-    why_html = "<br>".join(esc(line) for line in story["why_lines"]) if story["why_lines"] else ""
+    h_size = 50 if len(title) > 60 else 58
+    summary = compact_summary(story, max_chars=260)
+    why_text = compact_why(story, max_chars=165)
+    stat_big, stat_ctx = extract_stat_highlight(story)
 
-    shot_html = ""
-    if story.get("snip_uri"):
-        shot_html = (
-            f'<div class="shot-wrap" style="width:680px;max-width:100%;margin:0 auto;box-shadow:8px 8px 0 {acc}">'
-            f'<div class="shot-box"><img src="{story["snip_uri"]}" alt=""></div>'
-            f'<div class="src-bar"><span>FONTE · {esc(story["source_cap_pt"])}</span><b>ED. {esc(edition["edition"])}</b></div>'
+    if story.get("photo_uri"):
+        left_col = (
+            f'<div class="photo-col" style="box-shadow:9px 9px 0 {acc}">'
+            f'<div class="photo-frame"><img src="{story["photo_uri"]}" alt=""></div>'
+            f'<div class="photo-bar"><span>FOTO · {esc(story["source_name"])}</span><b>ED. {esc(edition["edition"])}</b></div>'
+            f"</div>"
+        )
+    else:
+        stat_block = f'<div class="tc-stat">{esc(stat_big)}</div>' if stat_big else ""
+        ctx_block = f'<p class="tc-ctx">{esc(stat_ctx)}</p>' if stat_ctx else ""
+        left_col = (
+            f'<div class="typo-col" style="box-shadow:9px 9px 0 {acc}">'
+            f'<div class="tc-top">{esc(story["region_pt"])} · ED. {esc(edition["edition"])}</div>'
+            f'<div class="tc-mid">'
+            f'<div class="tc-num">{esc(story["num"])}</div>'
+            f'{stat_block}{ctx_block}'
+            f'</div>'
+            f'<div class="tc-foot"><span>FONTE</span><strong>{esc(story["source_cap_pt"])}</strong></div>'
             f"</div>"
         )
 
     why_block = ""
-    if why_html:
+    if why_text:
         why_block = (
-            f'<div class="why-box" style="padding:16px 20px;border-left:9px solid {acc};box-shadow:5px 5px 0 {acc}">'
-            f'<div class="why-lbl" style="color:{acc};font-size:16px;margin-bottom:6px">PORQUE IMPORTA</div>'
-            f'<div class="why-txt" style="font-size:19.5px;line-height:1.32">{why_html}</div>'
+            f'<div class="why-box" style="border-left:9px solid {acc};box-shadow:6px 6px 0 {acc}">'
+            f'<div class="why-lbl" style="color:{acc}">PORQUE IMPORTA</div>'
+            f'<div class="why-txt">{esc(why_text)}</div>'
             f"</div>"
         )
 
@@ -397,12 +510,27 @@ def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total
 
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
-.slide{{padding:52px 64px 48px;justify-content:space-between}}
+.slide{{padding:48px 56px 46px;justify-content:space-between;gap:22px}}
 .top-row{{display:flex;justify-content:space-between;align-items:center}}
 .top-left{{display:flex;align-items:center;gap:12px}}
-.body{{display:flex;flex-direction:column;gap:16px;flex:1;justify-content:center;padding:8px 0}}
-h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:1.03;color:var(--blue-t);text-shadow:3px 3px 0 rgba(255,232,0,.95)}}
-.brief{{font-size:{b_size}px;line-height:1.35;color:var(--navy);font-weight:500}}
+h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.99;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
+.split{{display:grid;grid-template-columns:390px 1fr;gap:34px;align-items:stretch;flex:1;min-height:0}}
+.photo-col{{display:flex;flex-direction:column;border:3px solid var(--navy);background:#12204a;min-height:0}}
+.photo-frame{{flex:1;min-height:0;overflow:hidden}}
+.photo-frame img{{display:block;width:100%;height:100%;object-fit:cover;object-position:center 20%}}
+.photo-bar{{background:var(--navy);color:#fff;padding:12px 16px;font:600 17px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center;gap:8px}}
+.photo-bar b{{color:var(--yel);flex:none}}
+.typo-col{{display:flex;flex-direction:column;justify-content:space-between;border:3px solid var(--navy);background:var(--navy);color:#fff;padding:28px 26px;background-image:radial-gradient(rgba(255,232,0,.14) 1.2px,transparent 1.2px);background-size:14px 14px}}
+.tc-top{{font:700 18px/1 var(--mono);color:var(--pink);letter-spacing:.1em;text-transform:uppercase}}
+.tc-mid{{display:flex;flex-direction:column;gap:16px}}
+.tc-num{{font:700 148px/.84 var(--cond);color:var(--yel);text-shadow:6px 6px 0 var(--pink)}}
+.tc-stat{{display:inline-block;align-self:flex-start;background:var(--yel);color:var(--navy);padding:7px 14px;font:700 34px/1 var(--cond);letter-spacing:.02em}}
+.tc-ctx{{font:600 22px/1.34 var(--sans);color:#eef2ff}}
+.tc-foot{{border-top:2px solid rgba(255,255,255,.25);padding-top:14px;display:flex;flex-direction:column;gap:4px;font-family:var(--mono)}}
+.tc-foot span{{font-size:14px;color:var(--yel);letter-spacing:.08em}}
+.tc-foot strong{{font-size:18px;color:#fff;line-height:1.25}}
+.text-col{{display:flex;flex-direction:column;justify-content:center;gap:28px;min-width:0;padding:4px 0}}
+.brief{{font-size:29px;line-height:1.42;color:var(--navy);font-weight:500}}
 .foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:14px}}
 .dots{{display:flex;gap:8px;align-items:center}}
 .dot{{width:12px;height:12px;border:2px solid var(--navy);background:transparent}}
@@ -416,11 +544,13 @@ h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:1.0
   </div>
   <div>{STATIC_LOGO_SVG.format(size=72)}</div>
 </div>
-<div class="body">
-  <h1>{esc(title)}</h1>
-  {shot_html}
-  <p class="brief">{esc(brief)}</p>
-  {why_block}
+<h1>{esc(title)}</h1>
+<div class="split">
+  {left_col}
+  <div class="text-col">
+    <p class="brief">{esc(summary)}</p>
+    {why_block}
+  </div>
 </div>
 <div class="foot">
   <div class="dots">{dots}</div>
@@ -522,8 +652,8 @@ def render_pack(edition: dict, out_dir: Path, no_render: bool = False) -> None:
     car_dir.mkdir(parents=True, exist_ok=True)
     sto_dir.mkdir(parents=True, exist_ok=True)
 
-    font_faces = extract_font_faces()
     stories = edition["stories"]
+    font_faces = extract_font_faces()
     total_slides = len(stories) + 2
 
     carousel_jobs: list[tuple[str, str]] = [
