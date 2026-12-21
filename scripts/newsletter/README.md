@@ -43,6 +43,14 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
    ```
    Outputs: `carousel/slide-01-cover.png` … `slide-12-cta.png` (`1080×1350`), `stories/story-01.png` … `story-10.png` (`1080×1920`), `media/`, `caption.txt`, and `preview.html` (keep rendered packs outside Git).
 
+6. **Publish or draft to Instagram via Buffer GraphQL API (after owner's explicit OK):**
+   Reads `BUFFER_API_KEY` from `../.env` (never committed). Dry-run by default:
+   ```sh
+   python scripts/newsletter/publish_ig.py --check
+   python scripts/newsletter/publish_ig.py ../ig-packs/YYYY-MM-DD
+   # Use --mode draft to upload drafts to Buffer, or --mode queue / --mode now after explicit OK
+   ```
+
 ## Smoke test
 
 ```sh
