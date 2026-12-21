@@ -30,7 +30,7 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
    ```
 
 4. **Send email (after owner's explicit OK)**:
-   Reads `KANDA_SMTP_HOST`, `KANDA_SMTP_PORT`, `KANDA_SMTP_USER`, and `KANDA_SMTP_PASS` from `../.env` (outside the repo, never committed). Dry-run by default:
+   Reads `RESEND_API_KEY` (recommended, HTTPS port 443) or `KANDA_SMTP_*` fallback from `../.env` (outside the repo, never committed). Dry-run by default:
    ```sh
    python scripts/newsletter/send_email.py path/to/email.html --subject "AI Newsletter by Kanda IA · 23 dez 2026" --to "nome@email.com" --name "Nome"
    # Add --live only after confirming the dry-run output
