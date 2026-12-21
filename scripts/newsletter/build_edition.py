@@ -53,7 +53,7 @@ def format_why(value: str | list[str]) -> str:
     return "<br>".join(esc(line) for line in str(value).splitlines() if line.strip())
 
 
-def resolve_snip_data_uri(story: dict, json_dir: Path) -> str | None:
+def resolve_snip_media(story: dict, json_dir: Path) -> tuple[str, int, int] | None:
     snip_path = story.get("snip_path")
     if not snip_path:
         return None
@@ -65,10 +65,20 @@ def resolve_snip_data_uri(story: dict, json_dir: Path) -> str | None:
             candidate = REPO_ROOT / candidate
     if not candidate.is_file():
         return None
+    raw = candidate.read_bytes()
     ext = candidate.suffix.lower().lstrip(".")
     mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext or 'png'}"
-    b64 = base64.b64encode(candidate.read_bytes()).decode("ascii")
-    return f"data:{mime};base64,{b64}"
+    w, h = 600, 360
+    try:
+        import io
+        from PIL import Image
+
+        with Image.open(io.BytesIO(raw)) as im:
+            w, h = im.size
+    except Exception:
+        pass
+    b64 = base64.b64encode(raw).decode("ascii")
+    return f"data:{mime};base64,{b64}", w, h
 
 
 def render_card(story: dict, idx: int, json_dir: Path) -> str:
@@ -87,13 +97,14 @@ def render_card(story: dict, idx: int, json_dir: Path) -> str:
     why_pt = format_why(story["why_pt"])
     why_en = format_why(story["why_en"])
 
-    snip_uri = resolve_snip_data_uri(story, json_dir)
+    snip = resolve_snip_media(story, json_dir)
     shot_html = ""
-    if snip_uri:
+    if snip:
+        snip_uri, img_w, img_h = snip
         shot_html = (
             f'<figure class="shot"><a href="{url}" rel="noopener" target="_blank" '
-            f'aria-label="{src_name} article screenshot">'
-            f'<img src="{snip_uri}" alt="{src_name} article screenshot" width="600" height="360">'
+            f'aria-label="{src_name} article image">'
+            f'<img src="{snip_uri}" alt="{src_name} article image" width="{img_w}" height="{img_h}">'
             f"</a></figure>"
         )
 
