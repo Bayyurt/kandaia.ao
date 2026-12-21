@@ -257,7 +257,7 @@ html,body{{width:{width}px;height:{height}px;overflow:hidden;background:var(--pa
 .reg-pill{{display:inline-block;background:var(--navy);color:var(--yel);padding:8px 14px;font:700 20px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
 .num-badge{{display:inline-block;background:var(--yel);color:var(--navy);border:2px solid var(--navy);padding:7px 14px;font:700 22px/1 var(--mono);letter-spacing:.05em}}
 .shot-box{{border:3px solid var(--navy);background:#fff;overflow:hidden}}
-.shot-box img{{display:block;width:100%;height:100%;object-fit:cover;object-position:top center}}
+.shot-box img{{display:block;width:100%;height:auto;max-width:100%}}
 .src-bar{{background:var(--navy);color:#fff;padding:10px 16px;font:600 19px/1.2 var(--mono);letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}}
 .src-bar b{{color:var(--yel)}}
 .why-box{{background:var(--paper2);border:2px solid var(--navy);padding:20px 24px}}
@@ -269,16 +269,16 @@ html,body{{width:{width}px;height:{height}px;overflow:hidden;background:var(--pa
 def render_story_html(edition: dict, story: dict, total: int, font_faces: str) -> str:
     acc, _ = story_accent(story)
     title = story["title_pt"]
-    h_size = 56 if len(title) > 68 else 64
+    h_size = 52 if len(title) > 68 else 60
     brief = story["brief_pt"]
-    b_size = 27 if len(brief) > 220 else 30
+    b_size = 26 if len(brief) > 220 else 28
     why_html = "<br>".join(esc(line) for line in story["why_lines"]) if story["why_lines"] else ""
 
     shot_html = ""
     if story.get("snip_uri"):
         shot_html = (
-            f'<div class="shot-wrap" style="box-shadow:9px 9px 0 {acc}">'
-            f'<div class="shot-box" style="height:430px"><img src="{story["snip_uri"]}" alt=""></div>'
+            f'<div class="shot-wrap" style="width:100%;box-shadow:9px 9px 0 {acc}">'
+            f'<div class="shot-box"><img src="{story["snip_uri"]}" alt=""></div>'
             f'<div class="src-bar"><span>FONTE · {esc(story["source_cap_pt"])}</span><b>#{esc(story["num"])}</b></div>'
             f"</div>"
         )
@@ -297,7 +297,7 @@ def render_story_html(edition: dict, story: dict, total: int, font_faces: str) -
 .slide{{padding:165px 68px 185px;justify-content:space-between}}
 .top-row{{display:flex;align-items:center;justify-content:space-between;gap:16px}}
 .top-left{{display:flex;flex-wrap:wrap;align-items:center;gap:12px}}
-.story-main{{display:flex;flex-direction:column;gap:26px;flex:1;justify-content:center;padding:14px 0}}
+.story-main{{display:flex;flex-direction:column;gap:22px;flex:1;justify-content:center;padding:12px 0}}
 h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:1.02;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
 .brief{{font-size:{b_size}px;line-height:1.38;color:var(--navy);font-weight:500}}
 .foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:18px;font:700 21px/1 var(--mono);color:var(--navy)}}
@@ -367,16 +367,16 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
 def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total_slides: int, font_faces: str) -> str:
     acc, _ = story_accent(story)
     title = story["title_pt"]
-    h_size = 46 if len(title) > 66 else 52
+    h_size = 44 if len(title) > 66 else 50
     brief = story["brief_pt"]
-    b_size = 24 if len(brief) > 220 else 26
+    b_size = 22 if len(brief) > 220 else 24
     why_html = "<br>".join(esc(line) for line in story["why_lines"]) if story["why_lines"] else ""
 
     shot_html = ""
     if story.get("snip_uri"):
         shot_html = (
-            f'<div class="shot-wrap" style="box-shadow:8px 8px 0 {acc}">'
-            f'<div class="shot-box" style="height:340px"><img src="{story["snip_uri"]}" alt=""></div>'
+            f'<div class="shot-wrap" style="width:680px;max-width:100%;margin:0 auto;box-shadow:8px 8px 0 {acc}">'
+            f'<div class="shot-box"><img src="{story["snip_uri"]}" alt=""></div>'
             f'<div class="src-bar"><span>FONTE · {esc(story["source_cap_pt"])}</span><b>ED. {esc(edition["edition"])}</b></div>'
             f"</div>"
         )
@@ -386,7 +386,7 @@ def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total
         why_block = (
             f'<div class="why-box" style="padding:16px 20px;border-left:9px solid {acc};box-shadow:5px 5px 0 {acc}">'
             f'<div class="why-lbl" style="color:{acc};font-size:16px;margin-bottom:6px">PORQUE IMPORTA</div>'
-            f'<div class="why-txt" style="font-size:21px;line-height:1.32">{why_html}</div>'
+            f'<div class="why-txt" style="font-size:19.5px;line-height:1.32">{why_html}</div>'
             f"</div>"
         )
 
@@ -400,7 +400,7 @@ def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total
 .slide{{padding:52px 64px 48px;justify-content:space-between}}
 .top-row{{display:flex;justify-content:space-between;align-items:center}}
 .top-left{{display:flex;align-items:center;gap:12px}}
-.body{{display:flex;flex-direction:column;gap:18px;flex:1;justify-content:center;padding:8px 0}}
+.body{{display:flex;flex-direction:column;gap:16px;flex:1;justify-content:center;padding:8px 0}}
 h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:1.03;color:var(--blue-t);text-shadow:3px 3px 0 rgba(255,232,0,.95)}}
 .brief{{font-size:{b_size}px;line-height:1.35;color:var(--navy);font-weight:500}}
 .foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:14px}}
