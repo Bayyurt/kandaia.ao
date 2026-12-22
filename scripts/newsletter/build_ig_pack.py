@@ -1331,15 +1331,14 @@ def render_pack(
 
     caption = build_caption(edition)
     (out_dir / "caption.txt").write_text(caption, encoding="utf-8")
-    (out_dir / "preview.html").write_text(
-        build_preview_html(
-            edition,
-            [name for name, _ in carousel_jobs],
-            [name for name, _ in story_jobs],
-            caption,
-        ),
-        encoding="utf-8",
+    preview_html = build_preview_html(
+        edition,
+        [name for name, _ in carousel_jobs],
+        [name for name, _ in story_jobs],
+        caption,
     )
+    (out_dir / "preview.html").write_text(preview_html, encoding="utf-8")
+    (out_dir / "index.html").write_text(preview_html, encoding="utf-8")
 
     if no_render:
         print(f"Dry pack (no-render) written to {out_dir}")

@@ -215,10 +215,10 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         f'<p><span class="d"><span lang="pt">Em resumo</span><span lang="en">TL;DR</span></span> '
         f'<span lang="pt">{tldr_pt}</span><span lang="en">{tldr_en}</span></p></div>\n'
         f'<nav class="chips" id="navChips" aria-label="Secções"><div class="chipsin">'
-        f'<button type="button" class="chip active" data-target="top10"><span lang="pt">Top {count}</span><span lang="en">Top {count}</span></button>'
+        f'<button type="button" class="chip active" data-target="top10"><span lang="pt">Notícias</span><span lang="en">Stories</span></button>'
         f'<button type="button" class="chip" data-target="sources"><span lang="pt">Fontes</span><span lang="en">Sources</span></button>'
         f'</div></nav>\n'
-        f'<section id="top10" class="sec"><h2 class="sh">{parts["top10_svg"]}<span><span lang="pt">Top {count}</span><span lang="en">Top {count}</span></span><small>{count}</small></h2>'
+        f'<section id="top10" class="sec"><h2 class="sh">{parts["top10_svg"]}<span><span lang="pt">Notícias</span><span lang="en">Stories</span></span><small>{count}</small></h2>'
         f'<p class="note"><span lang="pt">{note_pt}</span><span lang="en">{note_en}</span></p>'
         f"{cards_html}</section>"
         f'<section id="sources" class="sec"><h2 class="sh">{parts["sources_svg"]}<span><span lang="pt">Fontes</span><span lang="en">Sources</span></span><small>{count}</small></h2>'

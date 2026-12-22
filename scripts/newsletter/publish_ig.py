@@ -7,6 +7,7 @@ import argparse
 import base64
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +26,43 @@ mutation CreatePost($input: CreatePostInput!) {
         id
         status
         text
+        externalLink
+        error {
+          message
+        }
+      }
+    }
+    ... on MutationError {
+      message
+    }
+  }
+}
+"""
+
+GET_POST_QUERY = """
+query GetPost($input: PostInput!) {
+  post(input: $input) {
+    id
+    status
+    externalLink
+    error {
+      message
+    }
+  }
+}
+"""
+
+PUBLISH_POST_NOW_MUTATION = """
+mutation PublishPostNow($input: PublishPostNowInput!) {
+  publishPostNow(input: $input) {
+    ... on PostActionSuccess {
+      post {
+        id
+        status
+        externalLink
+        error {
+          message
+        }
       }
     }
     ... on MutationError {
@@ -230,6 +268,42 @@ def create_ig_post(
     return res.get("post") or res
 
 
+def wait_and_retry_live_post(token: str, post: dict, label: str, max_retries: int = 2) -> dict:
+    """Poll a live Buffer post until settled and retry on error before moving on."""
+    post_id = post.get("id")
+    if not post_id:
+        return post
+
+    current = post
+    retries = 0
+    while True:
+        poll_count = 0
+        while current.get("status") == "sending" and poll_count < 4:
+            time.sleep(5)
+            poll_count += 1
+            data = buffer_gql(token, GET_POST_QUERY, {"input": {"id": post_id}})
+            fetched = data.get("post")
+            if fetched:
+                current = fetched
+
+        status = current.get("status")
+        if status != "error":
+            return current
+
+        err_msg = (current.get("error") or {}).get("message") or "Unknown Buffer error"
+        if retries >= max_retries:
+            raise RuntimeError(f"Buffer post failed for {label} (id={post_id}): {err_msg}")
+
+        retries += 1
+        print(f"[WARN] {label} (id={post_id}) errored ({err_msg}); retrying in 10s ({retries}/{max_retries})...")
+        time.sleep(10)
+        data = buffer_gql(token, PUBLISH_POST_NOW_MUTATION, {"input": {"id": post_id}})
+        res = data.get("publishPostNow") or {}
+        if res.get("message"):
+            raise RuntimeError(f"Buffer publishPostNow error ({label}): {res['message']}")
+        current = res.get("post") or current
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Publish or draft Kanda IA IG pack via Buffer API.")
     parser.add_argument("pack_dir", nargs="?", type=Path, help="Path to generated IG pack directory")
@@ -242,6 +316,12 @@ def main() -> int:
         help="Action mode (default: dry-run)",
     )
     parser.add_argument("--limit", type=int, default=0, help="Limit number of stories (0 = all)")
+    parser.add_argument(
+        "--carousel-delay",
+        type=int,
+        default=15,
+        help="Seconds to wait between Carousel and Stories in --mode now (default: 15)",
+    )
     parser.add_argument("--channel-id", type=str, default=None, help="Explicit Buffer Instagram channel ID")
     args = parser.parse_args()
 
@@ -289,14 +369,23 @@ def main() -> int:
         print(f"Uploading {len(carousel_files)} carousel slides...")
         car_assets = [upload_asset_tus(token, org_id, fp) for fp in carousel_files]
         post = create_ig_post(token, channel["id"], car_assets, "carousel", caption, args.mode)
-        print(f"[OK] Carousel ({args.mode}): id={post.get('id')} status={post.get('status')}")
+        if args.mode == "now":
+            post = wait_and_retry_live_post(token, post, "Carousel")
+        link_suffix = f" url={post['externalLink']}" if post.get("externalLink") else ""
+        print(f"[OK] Carousel ({args.mode}): id={post.get('id')} status={post.get('status')}{link_suffix}")
+        if args.mode == "now" and do_stories and args.carousel_delay > 0:
+            print(f"Waiting {args.carousel_delay}s before publishing stories...")
+            time.sleep(args.carousel_delay)
 
     if do_stories:
         print(f"Uploading {len(story_files)} stories...")
         for fp in story_files:
             aid = upload_asset_tus(token, org_id, fp)
             post = create_ig_post(token, channel["id"], [aid], "story", "", args.mode)
-            print(f"[OK] Story {fp.name} ({args.mode}): id={post.get('id')} status={post.get('status')}")
+            if args.mode == "now":
+                post = wait_and_retry_live_post(token, post, f"Story {fp.name}")
+            link_suffix = f" url={post['externalLink']}" if post.get("externalLink") else ""
+            print(f"[OK] Story {fp.name} ({args.mode}): id={post.get('id')} status={post.get('status')}{link_suffix}")
 
     return 0
 
