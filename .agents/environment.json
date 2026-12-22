@@ -1,0 +1,3 @@
+{
+  "install": "python3 -m pip install -q -r requirements-dev.txt && python3 -m playwright install chromium"
+}

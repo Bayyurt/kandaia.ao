@@ -940,7 +940,7 @@ def build_preview_html(edition: dict, carousel_files: list[str], story_files: li
         f'<figure><img src="stories/{esc(name)}" alt="{esc(name)}"><figcaption>{esc(name)}</figcaption></figure>'
         for name in story_files
     )
-    return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8"><title>IG Pack · Edição {esc(edition["edition"])}</title>
+    return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>IG Pack · Edição {esc(edition["edition"])}</title>
 <style>
 body{{font-family:system-ui,sans-serif;background:#f4eedf;color:#12204a;margin:0;padding:24px}}
 h1,h2{{margin:0 0 12px}}
