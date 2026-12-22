@@ -892,17 +892,21 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
 .slide{{justify-content:flex-start;gap:0}}
-.masthead{{background:var(--navy);color:#fff;border-top:12px solid var(--yel);padding:26px 38px 24px;display:flex;flex-direction:column;gap:14px;flex:none}}
-.top-row{{display:flex;align-items:center;gap:16px;max-width:760px;flex:none}}
+.masthead{{background:var(--navy);color:#fff;border-top:12px solid var(--yel);padding:24px 54px 22px;display:flex;flex-direction:column;gap:14px;flex:none}}
+.top-row{{display:flex;align-items:center;gap:16px;max-width:730px;flex:none}}
 .logo-circle{{background:var(--paper);border-radius:50%;padding:8px;border:3px solid var(--yel);box-shadow:4px 4px 0 var(--pink);display:inline-flex;flex:none}}
 .brand-meta{{display:flex;flex-direction:column;gap:7px}}
 .brand-name{{font:700 36px/.92 var(--cond);color:#fff;letter-spacing:.03em;text-transform:uppercase}}
 .eyebrow{{display:inline-block;background:var(--pink);color:#fff;padding:7px 14px;font:700 18px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;width:fit-content}}
-.masthead h1{{font-family:var(--cond);font-weight:700;font-size:148px;line-height:.88;letter-spacing:.005em;color:var(--yel);text-transform:uppercase;text-shadow:8px 6px 0 var(--pink);white-space:nowrap}}
-.ribbon{{background:var(--yel);color:var(--navy);border-top:4px solid var(--navy);border-bottom:6px solid var(--pink);padding:12px 38px;display:flex;justify-content:space-between;align-items:center;font:700 24px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;flex:none}}
-.body{{flex:1;min-height:0;padding:24px 36px 26px;display:flex;flex-direction:column;justify-content:space-between;gap:20px}}
+.cover-title{{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin:0}}
+.cover-kicker{{font:500 42px/1.05 var(--sans);color:var(--paper);letter-spacing:.01em;white-space:nowrap}}
+.cover-main{{display:flex;align-items:center;gap:16px;white-space:nowrap}}
+.cover-cond{{font:700 102px/.9 var(--cond);color:var(--yel);text-transform:uppercase;text-shadow:7px 5px 0 var(--pink)}}
+.cover-stamp{{display:inline-block;background:var(--pink);color:var(--yel);padding:6px 18px 2px;border:3px solid var(--yel);box-shadow:6px 6px 0 var(--yel);transform:rotate(-1.8deg);font:700 96px/.92 var(--cond);text-transform:uppercase;flex:none}}
+.ribbon{{background:var(--yel);color:var(--navy);border-top:4px solid var(--navy);border-bottom:6px solid var(--pink);padding:11px 54px;display:flex;justify-content:space-between;align-items:center;font:700 24px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;flex:none}}
+.body{{flex:1;min-height:0;padding:18px 48px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:16px}}
 .lead-card{{background:var(--paper2);border:3px solid var(--navy);display:flex;flex-direction:column;overflow:hidden;flex:none}}
-.lead-img{{width:100%;height:350px;flex:none}}
+.lead-img{{width:100%;height:314px;flex:none}}
 .lead-fallback{{background:var(--navy);color:#fff;padding:28px 24px;display:flex;justify-content:space-between;align-items:center}}
 .lf-num{{font:700 72px/.9 var(--cond);color:var(--yel);text-shadow:4px 4px 0 var(--pink)}}
 .lf-src{{font:700 18px/1 var(--mono);color:#eef2ff}}
@@ -915,15 +919,15 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
 .l-title{{font:700 44px/1.03 var(--cond);color:var(--navy)}}
 .sub-grid{{display:grid;gap:20px;flex:1;min-height:0}}
 .sub-card{{background:var(--paper2);border:3px solid var(--navy);display:flex;flex-direction:column;overflow:hidden;min-width:0}}
-.sub-img{{width:100%;height:185px;flex:none;border-bottom:3px solid var(--navy)}}
+.sub-img{{width:100%;height:168px;flex:none;border-bottom:3px solid var(--navy)}}
 .sub-copy{{padding:12px 16px 14px;display:flex;flex-direction:column;gap:6px;flex:1;justify-content:center}}
 .sub-meta{{display:flex;align-items:center;gap:8px}}
 .s-num{{background:var(--navy);color:var(--yel);padding:4px 8px;font:700 19px/1 var(--cond)}}
 .s-reg{{font:700 17px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
 .s-title{{font:700 28px/1.06 var(--cond);color:var(--navy)}}
 .cta-row{{display:flex;justify-content:space-between;align-items:center;gap:16px;flex:none}}
-.swipe{{background:var(--yel);color:var(--navy);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:14px 24px;font:700 25px/1 var(--mono);text-transform:uppercase}}
-.handle{{font:700 23px/1 var(--mono);color:var(--navy)}}
+.swipe{{background:var(--yel);color:var(--navy);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:13px 20px;font:700 23px/1 var(--mono);text-transform:uppercase;white-space:nowrap}}
+.handle{{font:700 22px/1 var(--mono);color:var(--navy);white-space:nowrap}}
 </style></head><body><div class="slide">
 <div class="masthead">
   <div class="top-row">
@@ -933,7 +937,13 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
       <span class="eyebrow">AI NEWSLETTER · ED. {esc(edition["edition"])}</span>
     </div>
   </div>
-  <h1>{count} NOTÍCIAS DE IA</h1>
+  <h1 class="cover-title">
+    <span class="cover-kicker">O que se passa no mundo da</span>
+    <span class="cover-main">
+      <span class="cover-cond">INTELIGÊNCIA</span>
+      <span class="cover-stamp">ARTIFICIAL</span>
+    </span>
+  </h1>
 </div>
 <div class="ribbon"><span>{esc(edition["date_pt"])}</span><span>ANGOLA · ÁFRICA · MUNDO</span></div>
 <div class="body">
@@ -1282,7 +1292,7 @@ def _compact_if_overflow(page, target_h: int) -> int:
         shrinkFont(whyTxt, 0.94);
         if (img) {
           const curH = parseFloat(getComputedStyle(img).height);
-          if (curH > 320) img.style.height = Math.round(curH * 0.94) + 'px';
+          if (curH > 260) img.style.height = Math.round(curH * 0.94) + 'px';
         }
       }
       return document.documentElement.scrollHeight;
