@@ -119,7 +119,7 @@ def render_card(story: dict, idx: int, json_dir: Path) -> str:
         f'<a class="cap" href="{url}" rel="noopener" target="_blank">'
         f'<span lang="pt">{src_name} · {date_pt}</span><span lang="en">{src_name} · {date_en}</span></a>'
         f'<p class="brief"><span lang="pt">{brief_pt}</span><span lang="en">{brief_en}</span></p>'
-        f'<p class="why"><b><span lang="pt">Porque importa:</span><span lang="en">Why it matters:</span></b> '
+        f'<p class="why"><b><span lang="pt">Nota Kanda:</span><span lang="en">Kanda note:</span></b> '
         f'<span lang="pt">{why_pt}</span><span lang="en">{why_en}</span></p>'
         f'<div class="meta"><span class="who"><span lang="pt">{src_name} · {date_pt}</span>'
         f'<span lang="en">{src_name} · {date_en}</span></span>'
@@ -381,7 +381,7 @@ def render_email_html(data: dict, preview: bool, email_images: dict[str, tuple[s
                     f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px;">'
                     f'<tr><td style="background:#f5efe1;border-left:4px solid #ff48b0;padding:10px 14px;'
                     f'font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#12204a;">'
-                    f'<b>Porque importa:</b> {why_txt}</td></tr></table>\n'
+                    f'<b>Nota Kanda:</b> {why_txt}</td></tr></table>\n'
                 )
             src_meta = f"{src_name} &middot; {src_date}" if src_date else src_name
             lead_card_html = (

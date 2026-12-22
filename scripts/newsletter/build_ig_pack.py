@@ -641,7 +641,7 @@ def compact_summary(story: dict, max_chars: int = 235) -> str:
 
 
 def compact_why(story: dict, max_chars: int = 155) -> str:
-    """Return a single crisp 'Porque importa' takeaway line."""
+    """Return a single crisp 'Nota Kanda' takeaway line."""
     custom = story.get("ig_why_pt", "").strip()
     if custom:
         return custom
@@ -746,7 +746,7 @@ def render_story_html(edition: dict, story: dict, total: int, font_faces: str) -
     if why_text:
         why_block = (
             f'<div class="why-box" style="border-left:12px solid {acc};box-shadow:8px 8px 0 {acc}">'
-            f'<div class="why-lbl" style="color:{acc}">PORQUE IMPORTA</div>'
+            f'<div class="why-lbl" style="color:{acc}">NOTA KANDA</div>'
             f'<div class="why-txt">{esc(why_text)}</div>'
             f"</div>"
         )
@@ -884,7 +884,7 @@ def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total
     if why_text:
         why_block = (
             f'<div class="why-box" style="border-left:10px solid {acc};box-shadow:7px 7px 0 {acc}">'
-            f'<div class="why-lbl" style="color:{acc}">PORQUE IMPORTA</div>'
+            f'<div class="why-lbl" style="color:{acc}">NOTA KANDA</div>'
             f'<div class="why-txt">{esc(why_text)}</div>'
             f"</div>"
         )
