@@ -26,3 +26,4 @@ description: Use when designing any Kanda IA visual, page, newsletter edition, p
 - News visuals use real screenshots of the source page, with the source visible.
 - No tagline. Never the "na prática" slogan.
 - Check phone (390×844) and desktop (1280×800) before showing the owner.
+- Instagram (`scripts/newsletter/build_ig_pack.py`): keep the Carousel top-right corner (`220×145px`) clear of Instagram's `X/12` and Story-reshare badges; use the Front-Page Riso Poster layout (`10 NOTÍCIAS DE IA` + deep-navy/yellow/pink masthead + `NOTA KANDA` stamp card) on Cover and Stories; write editorial PT-AO captions with a leading hook and no `[Mundo]` bracket lists.
