@@ -792,62 +792,120 @@ h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.95
 
 def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
     stories = edition["stories"]
-    teasers = stories[:3]
-    teaser_items = []
-    for s in teasers:
-        acc = story_accent(s)
-        thumb = ""
-        if s.get("photo_uri"):
-            thumb = f'<div class="t-thumb img-wrap">{render_framed_img(s)}</div>'
-        teaser_items.append(
-            f'<div class="t-item{" has-thumb" if thumb else ""}">'
-            f'<span class="t-num">{esc(s["num"])}</span>'
-            f'<div class="t-copy"><span class="t-reg" style="color:{acc}">{esc(s["region_pt"])}</span>'
-            f'<p class="t-title">{esc(s["title_pt"])}</p></div>'
-            f"{thumb}</div>"
+    count = len(stories)
+    lead = stories[0] if stories else None
+    subs = stories[1:3]
+
+    lead_html = ""
+    if lead:
+        lead_acc = story_accent(lead)
+        lead_title = lead["title_pt"]
+        lead_fs = 39 if len(lead_title) > 72 else 44
+        if lead.get("photo_uri"):
+            lead_media = f'<div class="lead-img img-wrap">{render_framed_img(lead)}</div>'
+        else:
+            lead_media = (
+                f'<div class="lead-fallback">'
+                f'<span class="lf-num">#{esc(lead["num"])}</span>'
+                f'<span class="lf-src">{esc(lead["source_name"])}</span>'
+                f"</div>"
+            )
+        src_html = f'<span class="lead-src">{esc(lead["source_name"])}</span>' if lead.get("source_name") else ""
+        lead_html = (
+            f'<div class="lead-card" style="box-shadow:9px 9px 0 {lead_acc}">'
+            f"{lead_media}"
+            f'<div class="lead-copy">'
+            f'<div class="lead-meta">'
+            f'<div class="lead-tags">'
+            f'<span class="m-num">{esc(lead["num"])}</span>'
+            f'<span class="m-reg" style="color:{lead_acc}">{esc(lead["region_pt"])}</span>'
+            f"</div>"
+            f"{src_html}"
+            f"</div>"
+            f'<p class="l-title" style="font-size:{lead_fs}px">{esc(lead_title)}</p>'
+            f"</div></div>"
         )
-    teaser_html = "".join(teaser_items)
+
+    sub_grid_html = ""
+    if subs:
+        cols = "1fr 1fr" if len(subs) == 2 else "1fr"
+        sub_cards = []
+        for s in subs:
+            acc = story_accent(s)
+            stitle = s["title_pt"]
+            s_fs = 25 if len(stitle) > 70 else 28
+            sub_media = (
+                f'<div class="sub-img img-wrap">{render_framed_img(s)}</div>'
+                if s.get("photo_uri")
+                else ""
+            )
+            sub_cards.append(
+                f'<div class="sub-card" style="box-shadow:7px 7px 0 {acc}">'
+                f"{sub_media}"
+                f'<div class="sub-copy">'
+                f'<div class="sub-meta">'
+                f'<span class="s-num">{esc(s["num"])}</span>'
+                f'<span class="s-reg" style="color:{acc}">{esc(s["region_pt"])}</span>'
+                f"</div>"
+                f'<p class="s-title" style="font-size:{s_fs}px">{esc(stitle)}</p>'
+                f"</div></div>"
+            )
+        sub_grid_html = f'<div class="sub-grid" style="grid-template-columns:{cols}">{"".join(sub_cards)}</div>'
+
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
-.slide{{padding:34px 40px 34px;justify-content:space-between;gap:20px}}
-.top-row{{display:flex;align-items:center;gap:18px;max-width:760px;flex:none}}
-.brand-lockup{{display:flex;align-items:center;gap:16px}}
-.brand-meta{{display:flex;flex-direction:column;gap:8px}}
-.brand-name{{font:700 38px/.92 var(--cond);color:var(--navy);letter-spacing:.02em;text-transform:uppercase}}
-.eyebrow{{display:inline-block;background:var(--navy);color:var(--yel);padding:8px 15px;font:700 20px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;width:fit-content}}
-.hero{{display:flex;flex-direction:column;gap:12px;flex:none}}
-.hero h1{{font-family:var(--cond);font-weight:700;font-size:212px;line-height:.84;letter-spacing:.005em;color:var(--blue-t);text-transform:uppercase;text-shadow:9px 7px 0 var(--yel);white-space:nowrap}}
-.hero .sub{{width:100%;display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--yel);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:14px 22px;font:700 25px/1 var(--mono);text-transform:uppercase;color:var(--navy)}}
-.teasers{{flex:1;min-height:0;background:var(--paper2);border:3px solid var(--navy);box-shadow:10px 10px 0 var(--blue),-5px -5px 0 var(--yel);padding:20px 24px;display:flex;flex-direction:column;justify-content:space-between;gap:16px}}
-.t-item{{display:grid;grid-template-columns:64px 1fr;gap:18px;align-items:center;flex:1;padding-bottom:16px;border-bottom:2px dashed rgba(18,32,74,.25)}}
-.t-item.has-thumb{{grid-template-columns:64px 1fr 252px}}
-.t-item:last-child{{padding-bottom:0;border-bottom:0}}
-.t-num{{background:var(--navy);color:var(--yel);font:700 38px/1 var(--cond);text-align:center;padding:20px 0;border:2px solid var(--navy)}}
-.t-copy{{display:flex;flex-direction:column;gap:6px;min-width:0}}
-.t-reg{{display:inline-block;font:700 20px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
-.t-title{{font:700 38px/1.05 var(--cond);color:var(--navy)}}
-.t-thumb{{width:252px;height:158px;border:3px solid var(--navy);box-shadow:6px 6px 0 var(--yel)}}
+.slide{{justify-content:flex-start;gap:0}}
+.masthead{{background:var(--navy);color:#fff;border-top:12px solid var(--yel);padding:26px 38px 24px;display:flex;flex-direction:column;gap:14px;flex:none}}
+.top-row{{display:flex;align-items:center;gap:16px;max-width:760px;flex:none}}
+.logo-circle{{background:var(--paper);border-radius:50%;padding:8px;border:3px solid var(--yel);box-shadow:4px 4px 0 var(--pink);display:inline-flex;flex:none}}
+.brand-meta{{display:flex;flex-direction:column;gap:7px}}
+.brand-name{{font:700 36px/.92 var(--cond);color:#fff;letter-spacing:.03em;text-transform:uppercase}}
+.eyebrow{{display:inline-block;background:var(--pink);color:#fff;padding:7px 14px;font:700 18px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;width:fit-content}}
+.masthead h1{{font-family:var(--cond);font-weight:700;font-size:148px;line-height:.88;letter-spacing:.005em;color:var(--yel);text-transform:uppercase;text-shadow:8px 6px 0 var(--pink);white-space:nowrap}}
+.ribbon{{background:var(--yel);color:var(--navy);border-top:4px solid var(--navy);border-bottom:6px solid var(--pink);padding:12px 38px;display:flex;justify-content:space-between;align-items:center;font:700 24px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;flex:none}}
+.body{{flex:1;min-height:0;padding:24px 36px 26px;display:flex;flex-direction:column;justify-content:space-between;gap:20px}}
+.lead-card{{background:var(--paper2);border:3px solid var(--navy);display:flex;flex-direction:column;overflow:hidden;flex:none}}
+.lead-img{{width:100%;height:350px;flex:none}}
+.lead-fallback{{background:var(--navy);color:#fff;padding:28px 24px;display:flex;justify-content:space-between;align-items:center}}
+.lf-num{{font:700 72px/.9 var(--cond);color:var(--yel);text-shadow:4px 4px 0 var(--pink)}}
+.lf-src{{font:700 18px/1 var(--mono);color:#eef2ff}}
+.lead-copy{{padding:15px 20px 17px;border-top:3px solid var(--navy);display:flex;flex-direction:column;gap:8px}}
+.lead-meta{{display:flex;justify-content:space-between;align-items:center;gap:12px}}
+.lead-tags{{display:flex;align-items:center;gap:10px}}
+.m-num{{background:var(--navy);color:var(--yel);padding:5px 10px;font:700 22px/1 var(--cond);border:2px solid var(--navy)}}
+.m-reg{{font:700 19px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
+.lead-src{{font:600 17px/1 var(--mono);color:var(--navy2)}}
+.l-title{{font:700 44px/1.03 var(--cond);color:var(--navy)}}
+.sub-grid{{display:grid;gap:20px;flex:1;min-height:0}}
+.sub-card{{background:var(--paper2);border:3px solid var(--navy);display:flex;flex-direction:column;overflow:hidden;min-width:0}}
+.sub-img{{width:100%;height:185px;flex:none;border-bottom:3px solid var(--navy)}}
+.sub-copy{{padding:12px 16px 14px;display:flex;flex-direction:column;gap:6px;flex:1;justify-content:center}}
+.sub-meta{{display:flex;align-items:center;gap:8px}}
+.s-num{{background:var(--navy);color:var(--yel);padding:4px 8px;font:700 19px/1 var(--cond)}}
+.s-reg{{font:700 17px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
+.s-title{{font:700 28px/1.06 var(--cond);color:var(--navy)}}
 .cta-row{{display:flex;justify-content:space-between;align-items:center;gap:16px;flex:none}}
-.swipe{{background:var(--yel);color:var(--navy);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:15px 26px;font:700 26px/1 var(--mono);text-transform:uppercase}}
-.handle{{font:700 24px/1 var(--mono);color:var(--navy)}}
+.swipe{{background:var(--yel);color:var(--navy);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:14px 24px;font:700 25px/1 var(--mono);text-transform:uppercase}}
+.handle{{font:700 23px/1 var(--mono);color:var(--navy)}}
 </style></head><body><div class="slide">
-<div class="top-row">
-  <div class="brand-lockup">
-    {STATIC_LOGO_SVG.format(size=78)}
+<div class="masthead">
+  <div class="top-row">
+    <span class="logo-circle">{STATIC_LOGO_SVG.format(size=60)}</span>
     <div class="brand-meta">
       <span class="brand-name">KANDA IA</span>
       <span class="eyebrow">AI NEWSLETTER · ED. {esc(edition["edition"])}</span>
     </div>
   </div>
+  <h1>{count} NOTÍCIAS DE IA</h1>
 </div>
-<div class="hero">
-  <h1>TOP 10 DE IA</h1>
-  <div class="sub"><span>{esc(edition["date_pt"])}</span><span>ANGOLA · ÁFRICA · MUNDO</span></div>
-</div>
-<div class="teasers">{teaser_html}</div>
-<div class="cta-row">
-  <span class="swipe">DESLIZA PARA VER AS 10 →</span>
-  <span class="handle">@kandaia.ao · kandaia.ao/ig</span>
+<div class="ribbon"><span>{esc(edition["date_pt"])}</span><span>ANGOLA · ÁFRICA · MUNDO</span></div>
+<div class="body">
+  {lead_html}
+  {sub_grid_html}
+  <div class="cta-row">
+    <span class="swipe">DESLIZA PARA VER AS {count} →</span>
+    <span class="handle">@kandaia.ao · kandaia.ao/ig</span>
+  </div>
 </div>
 </div></body></html>"""
 
@@ -946,7 +1004,7 @@ html,body{{background:var(--navy);background-image:none;color:#fff}}
 .eyebrow{{background:var(--pink);color:#fff;padding:12px 20px;font:700 22px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
 .logo-circle{{background:var(--paper);border-radius:50%;padding:12px;border:3px solid var(--yel);box-shadow:5px 5px 0 var(--pink);display:inline-flex;flex:none}}
 .main{{display:flex;flex-direction:column;gap:40px;flex:1;justify-content:center}}
-h1{{font-family:var(--cond);font-weight:700;font-size:146px;line-height:.9;color:var(--yel);text-transform:uppercase;text-shadow:8px 8px 0 var(--pink)}}
+h1{{font-family:var(--cond);font-weight:700;font-size:138px;line-height:.98;color:var(--yel);text-transform:uppercase;text-shadow:8px 8px 0 var(--pink)}}
 .lead{{font-size:39px;line-height:1.34;color:#eef2ff;max-width:32ch}}
 .highlights{{display:flex;gap:16px;flex-wrap:wrap}}
 .hl-chip{{background:rgba(255,255,255,.08);color:var(--yel);border:2px solid var(--yel);padding:13px 20px;font:700 22px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}}
@@ -962,7 +1020,7 @@ h1{{font-family:var(--cond);font-weight:700;font-size:146px;line-height:.9;color
   <span class="eyebrow">AI NEWSLETTER BY KANDA IA · ED. {esc(edition["edition"])}</span>
 </div>
 <div class="main">
-  <h1>RECEBE O PRÓXIMO<br>TOP 10 POR EMAIL</h1>
+  <h1>RECEBE A PRÓXIMA<br>EDIÇÃO POR EMAIL</h1>
   <p class="lead">Segunda, quarta e sexta: o essencial da IA em Angola, África e no mundo. Grátis e sem rastreadores.</p>
   <div class="highlights">
     <span class="hl-chip">ANGOLA · ÁFRICA · MUNDO</span>
@@ -1167,7 +1225,7 @@ def _compact_if_overflow(page, target_h: int) -> int:
       const h1 = document.querySelector('h1');
       const brief = document.querySelector('.brief');
       const whyTxt = document.querySelector('.why-txt');
-      const img = document.querySelector('.car-img, .hero-img');
+      const img = document.querySelector('.car-img, .hero-img, .lead-img');
       const shrinkFont = (el, factor) => {
         if (!el) return;
         const px = parseFloat(getComputedStyle(el).fontSize);
