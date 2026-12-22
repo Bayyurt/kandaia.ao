@@ -426,8 +426,20 @@ def _fetch_via_playwright(stories_needed: list[dict], media_dir: Path) -> None:
         browser.close()
 
 
+def _decode_data_uri(uri: str) -> tuple[bytes | None, float | None]:
+    """Decode a base64 image data URI and measure its aspect ratio."""
+    m = re.match(r"^data:image/[^;]+;base64,(.+)$", uri.strip(), re.I | re.S)
+    if not m:
+        return None, None
+    try:
+        raw = base64.b64decode(m.group(1))
+        return raw, measure_image_aspect(raw)
+    except Exception:
+        return None, None
+
+
 def fetch_story_images(edition: dict, media_dir: Path, refresh: bool = False, no_fetch: bool = False) -> None:
-    """Populate story['photo_uri'] and story['photo_aspect'] using cache, HTTP, and Playwright fallback."""
+    """Populate story['photo_uri'] and story['photo_aspect'] using cache, HTTP, Playwright, and embedded fallback."""
     media_dir.mkdir(parents=True, exist_ok=True)
     need_pw: list[dict] = []
 
@@ -461,6 +473,12 @@ def fetch_story_images(edition: dict, media_dir: Path, refresh: bool = False, no
     if need_pw and not no_fetch:
         _fetch_via_playwright(need_pw, media_dir)
 
+    for story in edition["stories"]:
+        if not story.get("photo_uri") and story.get("embedded_photo_uri"):
+            story["photo_uri"] = story["embedded_photo_uri"]
+            story["photo_aspect"] = story.get("embedded_photo_aspect")
+            print(f"[MEDIA EMBED] {story['num']} -> embedded HTML image")
+
 
 def load_from_json(path: Path) -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -484,6 +502,8 @@ def load_from_json(path: Path) -> dict:
                 "url": s.get("url", ""),
                 "photo_uri": photo_uri,
                 "photo_aspect": photo_aspect,
+                "embedded_photo_uri": None,
+                "embedded_photo_aspect": None,
                 "brief_pt": s["brief_pt"],
                 "why_lines": why_lines,
                 "ig_summary_pt": s.get("ig_summary_pt", ""),
@@ -497,6 +517,9 @@ def load_from_json(path: Path) -> dict:
         "date_pt": data["date_pt"],
         "window_pt": data.get("window_pt", data["date_pt"]),
         "tldr_pt": data.get("tldr_pt", ""),
+        "ig_caption_pt": str(data.get("ig_caption_pt", "") or ""),
+        "ig_hook_pt": str(data.get("ig_hook_pt", "") or ""),
+        "ig_also_pt": str(data.get("ig_also_pt", "") or ""),
         "stories": stories,
     }
 
@@ -517,7 +540,7 @@ def load_from_html(path: Path) -> dict:
     top10_m = re.search(r'<section id="top10".*?</section>', raw, re.S)
     if not top10_m:
         raise RuntimeError(f'Could not find <section id="top10"> in {path}')
-    cards = re.findall(r'<article class="card">.*?</article>', top10_m.group(0), re.S)
+    cards = re.findall(r'<article\b[^>]*class="card"[^>]*>.*?</article>', top10_m.group(0), re.S)
     if not cards:
         raise RuntimeError(f'No <article class="card"> found inside #top10 in {path}')
 
@@ -538,6 +561,21 @@ def load_from_html(path: Path) -> dict:
         source_cap_pt = strip_tags(cap_m.group(2)) if cap_m else ""
         source_name = source_cap_pt.split(" · ")[0].strip() if source_cap_pt else ""
 
+        embedded_uri = None
+        embedded_aspect = None
+        shot_m = re.search(r'<figure class="shot">.*?<img\b([^>]+)>', card, re.S | re.I)
+        if shot_m:
+            attrs = shot_m.group(1)
+            src_m = re.search(r'src=["\'](data:image/[^"\']+)["\']', attrs, re.I)
+            if src_m:
+                embedded_uri = html.unescape(src_m.group(1))
+                _, embedded_aspect = _decode_data_uri(embedded_uri)
+                if embedded_aspect is None:
+                    wm = re.search(r'\bwidth=["\'](\d+)["\']', attrs, re.I)
+                    hm = re.search(r'\bheight=["\'](\d+)["\']', attrs, re.I)
+                    if wm and hm and int(hm.group(1)) > 0:
+                        embedded_aspect = int(wm.group(1)) / int(hm.group(1))
+
         brief_m = re.search(r'<p class="brief"><span lang="pt">(.*?)</span><span lang="en">', card, re.S)
         brief_pt = strip_tags(brief_m.group(1)) if brief_m else ""
 
@@ -556,6 +594,8 @@ def load_from_html(path: Path) -> dict:
                 "url": url,
                 "photo_uri": None,
                 "photo_aspect": None,
+                "embedded_photo_uri": embedded_uri,
+                "embedded_photo_aspect": embedded_aspect,
                 "brief_pt": brief_pt,
                 "why_lines": why_lines,
                 "ig_summary_pt": "",
@@ -569,6 +609,9 @@ def load_from_html(path: Path) -> dict:
         "date": date,
         "date_pt": date_pt,
         "window_pt": window_pt,
+        "ig_caption_pt": "",
+        "ig_hook_pt": "",
+        "ig_also_pt": "",
         "stories": stories,
     }
 
@@ -628,13 +671,20 @@ def story_accent(story: dict) -> str:
     return "#0078bf"
 
 
+def compute_photo_height(aspect: float | None, width: int, min_h: int, max_h: int, default_h: int) -> int:
+    """Return a clamped aspect-aware pixel height for a given image width."""
+    if aspect is None or aspect <= 0:
+        return default_h
+    return max(min_h, min(max_h, round(width / aspect)))
+
+
 def render_framed_img(story: dict) -> str:
     """Return smart-framed HTML for a story's real news image."""
     uri = story.get("photo_uri")
     if not uri:
         return ""
     aspect = story.get("photo_aspect")
-    if aspect is not None and (aspect < 1.25 or aspect > 2.25):
+    if aspect is not None and (aspect < 1.15 or aspect > 2.35):
         return (
             f'<img class="img-blur" src="{uri}" alt="">'
             f'<img class="img-contain" src="{uri}" alt="">'
@@ -653,7 +703,7 @@ html,body{{width:{width}px;height:{height}px;overflow:hidden;background:var(--pa
 .reg-pill{{display:inline-block;background:var(--navy);color:var(--yel);padding:8px 14px;font:700 20px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
 .num-badge{{display:inline-block;background:var(--yel);color:var(--navy);border:2px solid var(--navy);padding:7px 14px;font:700 21px/1 var(--mono);letter-spacing:.05em}}
 .img-wrap{{position:relative;overflow:hidden;background:#12204a}}
-.img-cover{{display:block;width:100%;height:100%;object-fit:cover;object-position:center 22%}}
+.img-cover{{display:block;width:100%;height:100%;object-fit:cover;object-position:center 15%}}
 .img-blur{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(22px) brightness(0.45);transform:scale(1.12)}}
 .img-contain{{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:contain}}
 .why-box{{background:var(--paper2);border:3px solid var(--navy);padding:18px 22px}}
@@ -665,23 +715,23 @@ html,body{{width:{width}px;height:{height}px;overflow:hidden;background:var(--pa
 def render_story_html(edition: dict, story: dict, total: int, font_faces: str) -> str:
     acc = story_accent(story)
     title = story["title_pt"]
-    if len(title) > 72:
-        h_size = 56
-    elif len(title) > 54:
-        h_size = 60
+    if len(title) > 74:
+        h_size = 68
+    elif len(title) > 56:
+        h_size = 74
     else:
-        h_size = 66
-    summary = compact_summary(story, max_chars=235)
-    why_text = compact_why(story, max_chars=155)
+        h_size = 82
+    summary = compact_summary(story, max_chars=250)
+    why_text = compact_why(story, max_chars=165)
+    img_h = compute_photo_height(story.get("photo_aspect"), 1008, 565, 690, 630)
 
     if story.get("photo_uri"):
         media_html = (
             f'<div class="hero-photo" style="box-shadow:10px 10px 0 {acc}">'
             f'<div class="hero-img img-wrap">'
             f'{render_framed_img(story)}'
-            f'<span class="corner-stamp">#{esc(story["num"])}</span>'
             f'</div>'
-            f'<div class="photo-cap"><span>FONTE · {esc(story["source_cap_pt"])}</span><b>ED. {esc(edition["edition"])}</b></div>'
+            f'<div class="photo-cap"><span>FONTE · {esc(story["source_cap_pt"])}</span><b>#{esc(story["num"])} · ED. {esc(edition["edition"])}</b></div>'
             f"</div>"
         )
     else:
@@ -695,30 +745,32 @@ def render_story_html(edition: dict, story: dict, total: int, font_faces: str) -
     why_block = ""
     if why_text:
         why_block = (
-            f'<div class="why-box" style="border-left:10px solid {acc};box-shadow:7px 7px 0 {acc}">'
+            f'<div class="why-box" style="border-left:12px solid {acc};box-shadow:8px 8px 0 {acc}">'
             f'<div class="why-lbl" style="color:{acc}">PORQUE IMPORTA</div>'
-            f'<div class="why-txt" style="font-size:26px;line-height:1.34">{esc(why_text)}</div>'
+            f'<div class="why-txt">{esc(why_text)}</div>'
             f"</div>"
         )
 
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1920)}
 <style>
-.slide{{padding:150px 56px 175px;justify-content:space-between;gap:24px}}
-.top-row{{display:flex;align-items:center;justify-content:space-between;gap:14px}}
+.slide{{padding:155px 36px 185px;justify-content:space-between;gap:22px}}
+.top-row{{display:flex;align-items:center;justify-content:space-between;gap:14px;flex:none}}
 .top-left{{display:flex;flex-wrap:wrap;align-items:center;gap:10px}}
-.story-main{{display:flex;flex-direction:column;gap:26px;flex:1;justify-content:center;min-height:0}}
-.hero-photo{{border:3px solid var(--navy);background:#12204a}}
-.hero-img{{width:100%;height:545px}}
-.corner-stamp{{position:absolute;top:16px;left:16px;z-index:2;background:var(--yel);color:var(--navy);border:2px solid var(--navy);box-shadow:4px 4px 0 var(--pink);padding:6px 12px;font:700 26px/1 var(--cond);letter-spacing:.03em}}
-.photo-cap{{background:var(--navy);color:#fff;padding:11px 18px;font:600 18px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center;gap:12px}}
+.story-main{{display:flex;flex-direction:column;gap:22px;flex:1;justify-content:space-between;min-height:0}}
+.hero-photo{{border:3px solid var(--navy);background:#12204a;flex:none}}
+.hero-img{{width:100%;height:{img_h}px}}
+.photo-cap{{background:var(--navy);color:#fff;padding:13px 20px;font:600 20px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center;gap:12px}}
 .photo-cap b{{color:var(--yel);flex:none}}
-.hero-fallback{{border:3px solid var(--navy);background:var(--navy);color:#fff;padding:34px 28px;display:flex;justify-content:space-between;align-items:center}}
-.hf-num{{font:700 96px/.9 var(--cond);color:var(--yel);text-shadow:5px 5px 0 var(--pink)}}
-.hf-src{{font:700 20px/1.3 var(--mono);color:#eef2ff;text-align:right}}
-h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.97;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
-.brief{{font-size:31px;line-height:1.38;color:var(--navy);font-weight:500}}
-.foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:16px;font:700 20px/1 var(--mono);color:var(--navy)}}
-.foot b{{background:var(--yel);padding:4px 8px;border:2px solid var(--navy)}}
+.hero-fallback{{border:3px solid var(--navy);background:var(--navy);color:#fff;padding:42px 32px;display:flex;justify-content:space-between;align-items:center}}
+.hf-num{{font:700 110px/.9 var(--cond);color:var(--yel);text-shadow:5px 5px 0 var(--pink)}}
+.hf-src{{font:700 22px/1.3 var(--mono);color:#eef2ff;text-align:right}}
+h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.95;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
+.brief{{font-size:35px;line-height:1.36;color:var(--navy);font-weight:500}}
+.why-box{{padding:22px 26px}}
+.why-lbl{{font:700 19px/1.1 var(--mono);letter-spacing:.08em;margin-bottom:8px}}
+.why-txt{{font:600 30px/1.34 var(--sans);color:var(--navy)}}
+.foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:16px;font:700 22px/1 var(--mono);color:var(--navy);flex:none}}
+.foot b{{background:var(--yel);padding:5px 10px;border:2px solid var(--navy)}}
 </style></head><body><div class="slide">
 <div class="top-row">
   <div class="top-left">
@@ -726,7 +778,7 @@ h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.97
     <span class="reg-pill">{esc(story["region_pt"])}</span>
     <span class="num-badge">{esc(story["num"])} / {total:02d}</span>
   </div>
-  <div>{STATIC_LOGO_SVG.format(size=80)}</div>
+  <div>{STATIC_LOGO_SVG.format(size=82)}</div>
 </div>
 <div class="story-main">
   {media_html}
@@ -743,49 +795,59 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
     teasers = stories[:3]
     teaser_items = []
     for s in teasers:
+        acc = story_accent(s)
         thumb = ""
         if s.get("photo_uri"):
             thumb = f'<div class="t-thumb img-wrap">{render_framed_img(s)}</div>'
         teaser_items.append(
             f'<div class="t-item{" has-thumb" if thumb else ""}">'
             f'<span class="t-num">{esc(s["num"])}</span>'
-            f'<div><span class="t-reg">{esc(s["region_pt"])}</span>'
+            f'<div class="t-copy"><span class="t-reg" style="color:{acc}">{esc(s["region_pt"])}</span>'
             f'<p class="t-title">{esc(s["title_pt"])}</p></div>'
             f"{thumb}</div>"
         )
     teaser_html = "".join(teaser_items)
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
-.slide{{padding:60px 64px 54px;justify-content:space-between}}
-.top-row{{display:flex;justify-content:space-between;align-items:flex-start}}
-.eyebrow{{display:inline-block;background:var(--navy);color:var(--yel);padding:10px 18px;font:700 22px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
-.hero{{margin:6px 0}}
-.hero h1{{font-family:var(--cond);font-weight:700;font-size:136px;line-height:.9;color:var(--blue-t);text-transform:uppercase;text-shadow:8px 6px 0 var(--yel)}}
-.hero .sub{{margin-top:16px;display:inline-block;background:var(--yel);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:10px 20px;font:700 27px/1.1 var(--mono);text-transform:uppercase}}
-.teasers{{background:var(--paper2);border:3px solid var(--navy);box-shadow:10px 10px 0 var(--blue),-5px -5px 0 var(--yel);padding:24px 26px;display:flex;flex-direction:column;gap:18px}}
-.t-item{{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:center;padding-bottom:14px;border-bottom:2px dashed rgba(18,32,74,.25)}}
-.t-item.has-thumb{{grid-template-columns:56px 1fr 118px}}
+.slide{{padding:34px 40px 34px;justify-content:space-between;gap:20px}}
+.top-row{{display:flex;align-items:center;gap:18px;max-width:760px;flex:none}}
+.brand-lockup{{display:flex;align-items:center;gap:16px}}
+.brand-meta{{display:flex;flex-direction:column;gap:8px}}
+.brand-name{{font:700 38px/.92 var(--cond);color:var(--navy);letter-spacing:.02em;text-transform:uppercase}}
+.eyebrow{{display:inline-block;background:var(--navy);color:var(--yel);padding:8px 15px;font:700 20px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;width:fit-content}}
+.hero{{display:flex;flex-direction:column;gap:12px;flex:none}}
+.hero h1{{font-family:var(--cond);font-weight:700;font-size:212px;line-height:.84;letter-spacing:.005em;color:var(--blue-t);text-transform:uppercase;text-shadow:9px 7px 0 var(--yel);white-space:nowrap}}
+.hero .sub{{width:100%;display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--yel);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:14px 22px;font:700 25px/1 var(--mono);text-transform:uppercase;color:var(--navy)}}
+.teasers{{flex:1;min-height:0;background:var(--paper2);border:3px solid var(--navy);box-shadow:10px 10px 0 var(--blue),-5px -5px 0 var(--yel);padding:20px 24px;display:flex;flex-direction:column;justify-content:space-between;gap:16px}}
+.t-item{{display:grid;grid-template-columns:64px 1fr;gap:18px;align-items:center;flex:1;padding-bottom:16px;border-bottom:2px dashed rgba(18,32,74,.25)}}
+.t-item.has-thumb{{grid-template-columns:64px 1fr 252px}}
 .t-item:last-child{{padding-bottom:0;border-bottom:0}}
-.t-num{{background:var(--navy);color:var(--yel);font:700 30px/1 var(--cond);text-align:center;padding:10px 0;border:2px solid var(--navy)}}
-.t-reg{{display:inline-block;font:700 17px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--pink);margin-bottom:4px}}
-.t-title{{font:700 28px/1.14 var(--cond);color:var(--navy)}}
-.t-thumb{{width:118px;height:74px;border:2px solid var(--navy);box-shadow:4px 4px 0 var(--yel)}}
-.cta-row{{display:flex;justify-content:space-between;align-items:center}}
-.swipe{{background:var(--yel);color:var(--navy);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:14px 24px;font:700 25px/1 var(--mono);text-transform:uppercase}}
+.t-num{{background:var(--navy);color:var(--yel);font:700 38px/1 var(--cond);text-align:center;padding:20px 0;border:2px solid var(--navy)}}
+.t-copy{{display:flex;flex-direction:column;gap:6px;min-width:0}}
+.t-reg{{display:inline-block;font:700 20px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
+.t-title{{font:700 38px/1.05 var(--cond);color:var(--navy)}}
+.t-thumb{{width:252px;height:158px;border:3px solid var(--navy);box-shadow:6px 6px 0 var(--yel)}}
+.cta-row{{display:flex;justify-content:space-between;align-items:center;gap:16px;flex:none}}
+.swipe{{background:var(--yel);color:var(--navy);border:3px solid var(--navy);box-shadow:6px 6px 0 var(--pink);padding:15px 26px;font:700 26px/1 var(--mono);text-transform:uppercase}}
 .handle{{font:700 24px/1 var(--mono);color:var(--navy)}}
 </style></head><body><div class="slide">
 <div class="top-row">
-  <span class="eyebrow">AI NEWSLETTER BY KANDA IA · ED. {esc(edition["edition"])}</span>
-  <div>{STATIC_LOGO_SVG.format(size=100)}</div>
+  <div class="brand-lockup">
+    {STATIC_LOGO_SVG.format(size=78)}
+    <div class="brand-meta">
+      <span class="brand-name">KANDA IA</span>
+      <span class="eyebrow">AI NEWSLETTER · ED. {esc(edition["edition"])}</span>
+    </div>
+  </div>
 </div>
 <div class="hero">
-  <h1>TOP 10<br>DE IA</h1>
-  <div class="sub">{esc(edition["date_pt"])} · ANGOLA, ÁFRICA E MUNDO</div>
+  <h1>TOP 10 DE IA</h1>
+  <div class="sub"><span>{esc(edition["date_pt"])}</span><span>ANGOLA · ÁFRICA · MUNDO</span></div>
 </div>
 <div class="teasers">{teaser_html}</div>
 <div class="cta-row">
   <span class="swipe">DESLIZA PARA VER AS 10 →</span>
-  <span class="handle">@kandaia.ao</span>
+  <span class="handle">@kandaia.ao · kandaia.ao/ig</span>
 </div>
 </div></body></html>"""
 
@@ -793,14 +855,15 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
 def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total_slides: int, font_faces: str) -> str:
     acc = story_accent(story)
     title = story["title_pt"]
-    if len(title) > 72:
-        h_size = 46
-    elif len(title) > 54:
-        h_size = 50
+    if len(title) > 74:
+        h_size = 56
+    elif len(title) > 58:
+        h_size = 60
     else:
-        h_size = 54
-    summary = compact_summary(story, max_chars=215)
-    why_text = compact_why(story, max_chars=145)
+        h_size = 66
+    summary = compact_summary(story, max_chars=230)
+    why_text = compact_why(story, max_chars=155)
+    img_h = compute_photo_height(story.get("photo_aspect"), 1008, 520, 585, 545)
 
     if story.get("photo_uri"):
         media_html = (
@@ -820,9 +883,9 @@ def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total
     why_block = ""
     if why_text:
         why_block = (
-            f'<div class="why-box" style="padding:15px 20px;border-left:9px solid {acc};box-shadow:6px 6px 0 {acc}">'
-            f'<div class="why-lbl" style="color:{acc};font-size:15px;margin-bottom:5px">PORQUE IMPORTA</div>'
-            f'<div class="why-txt" style="font-size:22px;line-height:1.32">{esc(why_text)}</div>'
+            f'<div class="why-box" style="border-left:10px solid {acc};box-shadow:7px 7px 0 {acc}">'
+            f'<div class="why-lbl" style="color:{acc}">PORQUE IMPORTA</div>'
+            f'<div class="why-txt">{esc(why_text)}</div>'
             f"</div>"
         )
 
@@ -833,33 +896,33 @@ def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total
 
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
-.slide{{padding:44px 54px 40px;justify-content:space-between;gap:18px}}
-.top-row{{display:flex;justify-content:space-between;align-items:center}}
-.top-left{{display:flex;align-items:center;gap:10px}}
+.slide{{padding:32px 36px 30px;justify-content:space-between;gap:16px}}
+.top-row{{display:flex;align-items:center;gap:12px;max-width:790px;flex:none}}
 .ed-pill{{background:var(--paper2);border:2px solid var(--navy);padding:7px 12px;font:700 18px/1 var(--mono);color:var(--navy)}}
-.stack{{display:flex;flex-direction:column;gap:18px;flex:1;justify-content:center;min-height:0}}
-.car-photo{{border:3px solid var(--navy);background:#12204a}}
-.car-img{{width:100%;height:465px}}
-.car-bar{{background:var(--navy);color:#fff;padding:10px 16px;font:600 17px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center;gap:10px}}
+.stack{{display:flex;flex-direction:column;gap:16px;flex:1;justify-content:space-between;min-height:0}}
+.car-photo{{border:3px solid var(--navy);background:#12204a;flex:none}}
+.car-img{{width:100%;height:{img_h}px}}
+.car-bar{{background:var(--navy);color:#fff;padding:10px 16px;font:600 18px/1.2 var(--mono);display:flex;justify-content:space-between;align-items:center;gap:10px}}
 .car-bar b{{color:var(--yel);flex:none}}
-.car-fallback{{border:3px solid var(--navy);background:var(--navy);color:#fff;padding:28px 24px;display:flex;justify-content:space-between;align-items:center}}
-.cf-num{{font:700 74px/.9 var(--cond);color:var(--yel);text-shadow:4px 4px 0 var(--pink)}}
-.cf-src{{font:700 18px/1.3 var(--mono);color:#eef2ff}}
-h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.98;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
-.brief{{font-size:26px;line-height:1.36;color:var(--navy);font-weight:500}}
-.foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:14px}}
+.car-fallback{{border:3px solid var(--navy);background:var(--navy);color:#fff;padding:34px 28px;display:flex;justify-content:space-between;align-items:center}}
+.cf-num{{font:700 84px/.9 var(--cond);color:var(--yel);text-shadow:4px 4px 0 var(--pink)}}
+.cf-src{{font:700 19px/1.3 var(--mono);color:#eef2ff}}
+h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.95;color:var(--blue-t);text-shadow:4px 3px 0 rgba(255,232,0,.95)}}
+.brief{{font-size:30px;line-height:1.33;color:var(--navy);font-weight:500}}
+.why-box{{padding:18px 22px}}
+.why-lbl{{font:700 17px/1.1 var(--mono);margin-bottom:6px}}
+.why-txt{{font:600 26px/1.32 var(--sans);color:var(--navy)}}
+.foot{{display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--navy);padding-top:12px;flex:none}}
 .dots{{display:flex;gap:8px;align-items:center}}
-.dot{{width:12px;height:12px;border:2px solid var(--navy);background:transparent}}
-.dot.on{{background:var(--pink);width:26px}}
-.site{{font:700 20px/1 var(--mono);color:var(--navy)}}
+.dot{{width:14px;height:14px;border:2px solid var(--navy);background:transparent}}
+.dot.on{{background:var(--pink);width:30px}}
+.site{{font:700 21px/1 var(--mono);color:var(--navy)}}
 </style></head><body><div class="slide">
 <div class="top-row">
-  <div class="top-left">
-    <span class="num-badge">{esc(story["num"])} / {len(edition["stories"]):02d}</span>
-    <span class="reg-pill">{esc(story["region_pt"])}</span>
-    <span class="ed-pill">ED. {esc(edition["edition"])}</span>
-  </div>
-  <div>{STATIC_LOGO_SVG.format(size=66)}</div>
+  {STATIC_LOGO_SVG.format(size=54)}
+  <span class="num-badge">{esc(story["num"])} / {len(edition["stories"]):02d}</span>
+  <span class="reg-pill">{esc(story["region_pt"])}</span>
+  <span class="ed-pill">ED. {esc(edition["edition"])}</span>
 </div>
 <div class="stack">
   {media_html}
@@ -878,26 +941,34 @@ def render_carousel_cta_html(edition: dict, font_faces: str) -> str:
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
 html,body{{background:var(--navy);background-image:none;color:#fff}}
-.slide{{padding:72px 72px 64px;justify-content:space-between;border-top:14px solid var(--yel)}}
-.top-row{{display:flex;justify-content:space-between;align-items:center}}
-.eyebrow{{background:var(--pink);color:#fff;padding:10px 18px;font:700 22px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
-.logo-circle{{background:var(--paper);border-radius:50%;padding:12px;border:3px solid var(--yel);box-shadow:5px 5px 0 var(--pink);display:inline-flex}}
-.main{{display:flex;flex-direction:column;gap:28px}}
-h1{{font-family:var(--cond);font-weight:700;font-size:108px;line-height:.94;color:var(--yel);text-transform:uppercase;text-shadow:6px 6px 0 var(--pink)}}
-.lead{{font-size:34px;line-height:1.35;color:#eef2ff;max-width:26ch}}
-.cta-box{{background:var(--yel);color:var(--navy);border:4px solid #fff;box-shadow:10px 10px 0 var(--pink);padding:28px 32px;display:flex;justify-content:space-between;align-items:center}}
-.cta-box .url{{font:700 44px/1 var(--mono);color:var(--navy)}}
-.cta-box .sub{{font:700 22px/1.2 var(--mono);text-transform:uppercase;color:var(--blue-t);margin-top:8px}}
-.cta-box .arr{{font:700 54px/1 var(--cond);color:var(--pink)}}
-.foot{{display:flex;justify-content:space-between;align-items:center;border-top:2px solid rgba(255,255,255,.25);padding-top:20px;font:700 22px/1 var(--mono);color:var(--yel)}}
+.slide{{padding:44px 48px 42px;justify-content:space-between;border-top:14px solid var(--yel)}}
+.top-row{{display:flex;align-items:center;gap:18px;max-width:780px;flex:none}}
+.eyebrow{{background:var(--pink);color:#fff;padding:12px 20px;font:700 22px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}}
+.logo-circle{{background:var(--paper);border-radius:50%;padding:12px;border:3px solid var(--yel);box-shadow:5px 5px 0 var(--pink);display:inline-flex;flex:none}}
+.main{{display:flex;flex-direction:column;gap:40px;flex:1;justify-content:center}}
+h1{{font-family:var(--cond);font-weight:700;font-size:146px;line-height:.9;color:var(--yel);text-transform:uppercase;text-shadow:8px 8px 0 var(--pink)}}
+.lead{{font-size:39px;line-height:1.34;color:#eef2ff;max-width:32ch}}
+.highlights{{display:flex;gap:16px;flex-wrap:wrap}}
+.hl-chip{{background:rgba(255,255,255,.08);color:var(--yel);border:2px solid var(--yel);padding:13px 20px;font:700 22px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}}
+.hl-chip.cream{{color:var(--paper);border-color:var(--paper)}}
+.cta-box{{background:var(--yel);color:var(--navy);border:4px solid #fff;box-shadow:10px 10px 0 var(--pink);padding:36px 38px;display:flex;justify-content:space-between;align-items:center}}
+.cta-box .url{{font:700 54px/1 var(--mono);color:var(--navy)}}
+.cta-box .sub{{font:700 24px/1.2 var(--mono);text-transform:uppercase;color:var(--blue-t);margin-top:8px}}
+.cta-box .arr{{font:700 66px/1 var(--cond);color:var(--pink)}}
+.foot{{display:flex;justify-content:space-between;align-items:center;border-top:2px solid rgba(255,255,255,.25);padding-top:20px;font:700 22px/1 var(--mono);color:var(--yel);flex:none}}
 </style></head><body><div class="slide">
 <div class="top-row">
+  <span class="logo-circle">{STATIC_LOGO_SVG.format(size=78)}</span>
   <span class="eyebrow">AI NEWSLETTER BY KANDA IA · ED. {esc(edition["edition"])}</span>
-  <span class="logo-circle">{STATIC_LOGO_SVG.format(size=84)}</span>
 </div>
 <div class="main">
   <h1>RECEBE O PRÓXIMO<br>TOP 10 POR EMAIL</h1>
   <p class="lead">Segunda, quarta e sexta: o essencial da IA em Angola, África e no mundo. Grátis e sem rastreadores.</p>
+  <div class="highlights">
+    <span class="hl-chip">ANGOLA · ÁFRICA · MUNDO</span>
+    <span class="hl-chip cream">FONTES ORIGINAIS</span>
+    <span class="hl-chip">PT &amp; EN</span>
+  </div>
   <div class="cta-box">
     <div>
       <div class="url">kandaia.ao/ig</div>
@@ -910,54 +981,211 @@ h1{{font-family:var(--cond);font-weight:700;font-size:108px;line-height:.94;colo
 </div></body></html>"""
 
 
+def _ensure_period(text: str) -> str:
+    cleaned = text.strip()
+    if cleaned and cleaned[-1] not in ".!?…":
+        return cleaned + "."
+    return cleaned
+
+
 def build_caption(edition: dict) -> str:
-    lines = [
-        f"AI Newsletter by Kanda IA · Edição {edition['edition']} ({edition['date_pt']})",
-        "",
-        "O Top 10 de IA desta edição — Angola, África e o mundo:",
-        "",
+    custom = (edition.get("ig_caption_pt") or "").strip()
+    if custom:
+        return custom + "\n"
+
+    stories = edition.get("stories") or []
+    regional = [
+        s
+        for s in stories
+        if any(k in s.get("region_pt", "").lower() for k in ("angola", "áfrica", "africa"))
     ]
-    for s in edition["stories"]:
-        lines.append(f"{s['num']}. [{s['region_pt']}] {s['title_pt']}")
-    lines.extend(
-        [
-            "",
-            "Lê a edição completa com as fontes originais e subscreve grátis no link da bio:",
-            "kandaia.ao/ig",
-            "",
-            "#KandaIA #IAemAngola #IAparaTodos",
-        ]
+    world = [s for s in stories if s not in regional]
+
+    hook_override = (edition.get("ig_hook_pt") or "").strip()
+    if hook_override:
+        hook_line = _ensure_period(hook_override)
+        remaining_regional = regional
+    elif regional:
+        hook_line = _ensure_period(regional[0]["title_pt"])
+        remaining_regional = regional[1:]
+    elif stories:
+        hook_line = _ensure_period(stories[0]["title_pt"])
+        remaining_regional = []
+    else:
+        hook_line = ""
+        remaining_regional = []
+
+    if regional:
+        featured_world = world[:3]
+        remaining_count = len(world) - len(featured_world)
+    else:
+        rest = [s for s in stories if s.get("title_pt") != hook_line.rstrip(".")]
+        featured_world = rest[:3]
+        remaining_count = len(rest) - len(featured_world)
+
+    blocks: list[str] = []
+    if hook_line:
+        blocks.append(hook_line)
+
+    for reg_story in remaining_regional:
+        blocks.append(_ensure_period(reg_story["title_pt"]))
+
+    if featured_world:
+        world_lines = ["No mundo, o destaque desta edição:"]
+        for s in featured_world:
+            world_lines.append(f"• {s['title_pt'].strip()}")
+        blocks.append("\n".join(world_lines))
+
+    also_override = (edition.get("ig_also_pt") or "").strip().rstrip(".")
+    if also_override:
+        blocks.append(f"E ainda: {also_override}. Desliza até ao fim.")
+    elif remaining_count > 0:
+        noun = "história" if remaining_count == 1 else "histórias"
+        blocks.append(f"E mais {remaining_count} {noun} no carrossel — desliza até ao fim.")
+
+    blocks.append("Qual destas histórias tem mais impacto para ti? Diz nos comentários.")
+    blocks.append(
+        f"AI Newsletter by Kanda IA · Edição {edition['edition']}\n"
+        "Lê a edição completa com fontes originais e subscreve grátis no link da bio: kandaia.ao/ig"
     )
-    return "\n".join(lines) + "\n"
+    blocks.append("#KandaIA #IAemAngola #IAparaTodos")
+    return "\n\n".join(blocks) + "\n"
 
 
 def build_preview_html(edition: dict, carousel_files: list[str], story_files: list[str], caption: str) -> str:
-    car_imgs = "".join(
-        f'<figure><img src="carousel/{esc(name)}" alt="{esc(name)}"><figcaption>{esc(name)}</figcaption></figure>'
-        for name in carousel_files
-    )
+    total_car = len(carousel_files)
+    car_items = []
+    for idx, name in enumerate(carousel_files, 1):
+        is_cover = idx == 1
+        cls = "frame frame-car frame-cover" if is_cover else "frame frame-car"
+        overlay = (
+            f'<div class="ig-guide ig-car-pill">{idx}/{total_car}</div>'
+            + (
+                '<div class="ig-guide ig-reshare-badge" aria-hidden="true">'
+                '<span class="ig-reshare-ico"></span>'
+                "</div>"
+                if is_cover
+                else ""
+            )
+        )
+        car_items.append(
+            f'<figure><div class="{cls}"><img src="carousel/{esc(name)}" alt="{esc(name)}">{overlay}</div>'
+            f"<figcaption>{esc(name)}</figcaption></figure>"
+        )
+    car_imgs = "".join(car_items)
+
     sto_imgs = "".join(
-        f'<figure><img src="stories/{esc(name)}" alt="{esc(name)}"><figcaption>{esc(name)}</figcaption></figure>'
+        f'<figure><div class="frame frame-story"><img src="stories/{esc(name)}" alt="{esc(name)}">'
+        '<div class="ig-guide ig-story-top"><span>@kandaia.ao · 1m</span></div>'
+        '<div class="ig-guide ig-story-bot"><span>Send message</span></div>'
+        f"</div><figcaption>{esc(name)}</figcaption></figure>"
         for name in story_files
     )
+
+    fold_at = 120
+    hook_preview = caption[:fold_at]
+    hook_rest = caption[fold_at:]
+    char_count = len(caption.strip())
+
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>IG Pack · Edição {esc(edition["edition"])}</title>
 <style>
-body{{font-family:system-ui,sans-serif;background:#f4eedf;color:#12204a;margin:0;padding:24px}}
-h1,h2{{margin:0 0 12px}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin:16px 0 36px}}
+body{{font-family:system-ui,sans-serif;background:#f4eedf;color:#12204a;margin:0;padding:24px;line-height:1.45}}
+header{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;margin-bottom:20px;padding-bottom:14px;border-bottom:3px solid #12204a}}
+h1,h2{{margin:0 0 10px}}
+.toggle-bar{{display:inline-flex;align-items:center;gap:10px;background:#ffe800;border:2px solid #12204a;box-shadow:4px 4px 0 #ff48b0;padding:10px 14px;font:700 13px/1.2 monospace;cursor:pointer;user-select:none}}
+.toggle-bar input{{width:16px;height:16px;cursor:pointer;accent-color:#12204a}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;margin:16px 0 36px}}
+.grid-stories{{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}}
 figure{{margin:0;background:#fffaf0;border:2px solid #12204a;padding:8px}}
-img{{display:block;width:100%;height:auto}}
+.frame{{position:relative;overflow:hidden;background:#12204a}}
+.frame-car{{aspect-ratio:1080/1350}}
+.frame-story{{aspect-ratio:1080/1920}}
+img{{display:block;width:100%;height:100%;object-fit:cover}}
 figcaption{{font:600 12px/1.4 monospace;margin-top:6px}}
-pre{{background:#12204a;color:#ffe800;padding:18px;white-space:pre-wrap;font:14px/1.5 monospace;max-width:780px}}
+.ig-guide{{display:none;position:absolute;pointer-events:none;box-sizing:border-box}}
+body.show-guides .ig-guide{{display:flex}}
+body.show-guides .frame-cover{{border-radius:14px;box-shadow:0 0 0 3px rgba(255,72,176,.75) inset}}
+.ig-car-pill{{top:3.3%;right:3.3%;padding:4px 9px;border-radius:999px;background:rgba(18,18,18,.78);color:#fff;font:700 11px/1 system-ui,sans-serif;align-items:center;justify-content:center;box-shadow:0 0 0 2px rgba(255,72,176,.65)}}
+body.show-guides .frame-car::after{{content:"";position:absolute;top:0;right:0;width:20.4%;height:10.7%;border-left:2px dashed rgba(255,72,176,.85);border-bottom:2px dashed rgba(255,72,176,.85);background:rgba(255,72,176,.14);pointer-events:none}}
+.ig-reshare-badge{{top:2.8%;right:2.8%;width:12%;aspect-ratio:1/1;border-radius:22%;background:rgba(255,255,255,.92);border:2px solid rgba(255,72,176,.9);align-items:center;justify-content:center}}
+.ig-reshare-ico{{width:48%;height:48%;border:2px solid #12204a;border-radius:2px;box-shadow:3px -3px 0 -1px rgba(255,255,255,.92),3px -3px 0 0 #12204a}}
+.ig-story-top{{top:0;left:0;right:0;height:7.8%;background:rgba(18,32,74,.62);border-bottom:2px dashed rgba(255,72,176,.95);color:#fff;font:700 11px/1 system-ui,sans-serif;align-items:center;padding:0 10px}}
+.ig-story-bot{{bottom:0;left:0;right:0;height:9.1%;background:rgba(18,32,74,.62);border-top:2px dashed rgba(255,72,176,.95);color:rgba(255,255,255,.9);font:600 11px/1 system-ui,sans-serif;align-items:center;padding:0 10px}}
+.cap-panel{{max-width:780px;display:flex;flex-direction:column;gap:14px}}
+.cap-meta{{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font:700 13px/1.2 monospace}}
+.cap-btn{{background:#0078bf;color:#fff;border:2px solid #12204a;box-shadow:3px 3px 0 #ffe800;padding:8px 14px;font:700 13px/1 monospace;cursor:pointer}}
+.fold-box{{background:#fffaf0;border:2px solid #12204a;padding:14px 16px;font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap}}
+.fold-cut{{display:inline-block;background:#ff48b0;color:#fff;font:700 11px/1 monospace;padding:2px 6px;margin:0 4px;vertical-align:middle}}
+.fold-rest{{opacity:.58}}
+pre{{margin:0;background:#12204a;color:#ffe800;padding:18px;white-space:pre-wrap;font:14px/1.5 monospace;border:2px solid #12204a}}
 </style></head><body>
-<h1>Kanda IA · Instagram Pack · Edição {esc(edition["edition"])} ({esc(edition["date_pt"])})</h1>
-<h2>Carrossel (12 slides · 1080×1350)</h2>
+<header>
+  <div>
+    <h1>Kanda IA · Instagram Pack · Edição {esc(edition["edition"])} ({esc(edition["date_pt"])})</h1>
+    <div style="font:600 13px/1.3 monospace;color:#33406a">Pré-visualização noindex · Carrossel 1080×1350 + Stories 1080×1920</div>
+  </div>
+  <label class="toggle-bar"><input type="checkbox" id="guideToggle"><span>Simular sobreposições do Instagram (5/12, badge de partilha, barras de Story)</span></label>
+</header>
+<h2>Carrossel ({len(carousel_files)} slides · 1080×1350)</h2>
 <div class="grid">{car_imgs}</div>
-<h2>Stories (10 slides · 1080×1920)</h2>
-<div class="grid">{sto_imgs}</div>
+<h2>Stories ({len(story_files)} slides · 1080×1920)</h2>
+<div class="grid grid-stories">{sto_imgs}</div>
 <h2>Legenda (caption.txt)</h2>
-<pre>{esc(caption)}</pre>
+<div class="cap-panel">
+  <div class="cap-meta">
+    <span>{char_count} caracteres</span>
+    <span style="color:#005b93">Corte aproximado &laquo;…mais&raquo;: {fold_at} caracteres</span>
+    <button type="button" class="cap-btn" id="copyBtn">Copiar legenda</button>
+  </div>
+  <div class="fold-box" aria-label="Pré-visualização do corte no feed">{esc(hook_preview)}<span class="fold-cut">…mais (~{fold_at})</span><span class="fold-rest">{esc(hook_rest)}</span></div>
+  <pre id="captionText">{esc(caption)}</pre>
+</div>
+<script>
+const toggle = document.getElementById('guideToggle');
+toggle.addEventListener('change', () => document.body.classList.toggle('show-guides', toggle.checked));
+const copyBtn = document.getElementById('copyBtn');
+copyBtn.addEventListener('click', async () => {{
+  const text = document.getElementById('captionText').textContent;
+  try {{
+    await navigator.clipboard.writeText(text);
+    copyBtn.textContent = 'Copiado!';
+    setTimeout(() => copyBtn.textContent = 'Copiar legenda', 1600);
+  }} catch {{
+    copyBtn.textContent = 'Seleciona manualmente';
+  }}
+}});
+</script>
 </body></html>"""
+
+
+def _compact_if_overflow(page, target_h: int) -> int:
+    """Step text and photo height down slightly (up to 3 passes) only if a slide overflows."""
+    sh = page.evaluate("document.documentElement.scrollHeight")
+    if sh <= target_h + 2:
+        return sh
+    step_js = """(targetH) => {
+      const h1 = document.querySelector('h1');
+      const brief = document.querySelector('.brief');
+      const whyTxt = document.querySelector('.why-txt');
+      const img = document.querySelector('.car-img, .hero-img');
+      const shrinkFont = (el, factor) => {
+        if (!el) return;
+        const px = parseFloat(getComputedStyle(el).fontSize);
+        if (px > 16) el.style.fontSize = (px * factor).toFixed(1) + 'px';
+      };
+      for (let i = 0; i < 3; i++) {
+        if (document.documentElement.scrollHeight <= targetH + 2) break;
+        shrinkFont(h1, 0.94);
+        shrinkFont(brief, 0.94);
+        shrinkFont(whyTxt, 0.94);
+        if (img) {
+          const curH = parseFloat(getComputedStyle(img).height);
+          if (curH > 320) img.style.height = Math.round(curH * 0.94) + 'px';
+        }
+      }
+      return document.documentElement.scrollHeight;
+    }"""
+    return page.evaluate(step_js, target_h)
 
 
 def render_pack(
@@ -1026,7 +1254,7 @@ def render_pack(
         car_page = browser.new_page(viewport={"width": 1080, "height": 1350}, device_scale_factor=1)
         for name, doc in carousel_jobs:
             car_page.set_content(doc, wait_until="load")
-            sh = car_page.evaluate("document.documentElement.scrollHeight")
+            sh = _compact_if_overflow(car_page, 1350)
             if sh > 1352:
                 overflows.append(f"carousel/{name}: scrollHeight={sh} > 1350")
             bad = car_page.evaluate(img_check_js)
@@ -1037,7 +1265,7 @@ def render_pack(
         sto_page = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=1)
         for name, doc in story_jobs:
             sto_page.set_content(doc, wait_until="load")
-            sh = sto_page.evaluate("document.documentElement.scrollHeight")
+            sh = _compact_if_overflow(sto_page, 1920)
             if sh > 1922:
                 overflows.append(f"stories/{name}: scrollHeight={sh} > 1920")
             bad = sto_page.evaluate(img_check_js)

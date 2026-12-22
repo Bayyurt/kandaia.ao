@@ -43,11 +43,11 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
    ```
 
 5. **Generate Instagram pack (10 Stories + 12-slide Carousel + caption in PT-AO):**
-   Accepts either `edition.json` or a built `newsletter/YYYY-MM-DD/index.html`. Automatically fetches real article images via HTTP with Playwright fallback and caches them in `<out>/media/` (use `--refresh-media` to re-download or `--no-fetch` to skip network fetching):
+   Accepts either `edition.json` or a built `newsletter/YYYY-MM-DD/index.html` (automatically falling back to embedded editorial images in the HTML if needed). Automatically fetches real article images via HTTP with Playwright fallback and caches them in `<out>/media/` (use `--refresh-media` to re-download or `--no-fetch` to skip network fetching). Keeps the Carousel top-right corner clear of Instagram's `X/12` and Story-reshare badges, fills the Story/Carousel safe zones, and supports optional `ig_caption_pt`, `ig_hook_pt`, and `ig_also_pt` fields in `edition.json` for editorial captions:
    ```sh
    python scripts/newsletter/build_ig_pack.py newsletter/YYYY-MM-DD/index.html --out ../ig-packs/YYYY-MM-DD
    ```
-   Outputs: `carousel/slide-01-cover.png` … `slide-12-cta.png` (`1080×1350`), `stories/story-01.png` … `story-10.png` (`1080×1920`), `media/`, `caption.txt`, and `preview.html` (keep rendered packs outside Git).
+   Outputs: `carousel/slide-01-cover.png` … `slide-12-cta.png` (`1080×1350`), `stories/story-01.png` … `story-10.png` (`1080×1920`), `media/`, `caption.txt`, and `preview.html` (with an Instagram safe-zone overlay toggle and caption fold preview; keep rendered packs outside Git).
 
 6. **Publish or draft to Instagram via Buffer GraphQL API (after owner's explicit OK):**
    Reads `BUFFER_API_KEY` from `../.env` (never committed). Dry-run by default:
