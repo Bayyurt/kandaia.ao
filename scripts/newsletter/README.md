@@ -30,10 +30,16 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
    ```
 
 4. **Send email (after owner's explicit OK)**:
-   Reads `RESEND_API_KEY` (recommended, HTTPS port 443) or `KANDA_SMTP_*` fallback from `../.env` (outside the repo, never committed). Pulls active subscribers directly from Cloudflare D1 (`kanda-signups`) via local `wrangler` auth (or accepts a single `--to`), tracks SHA-256 deduplication hashes in `--state`, and runs in dry-run mode by default:
+   Reads `RESEND_API_KEY` (recommended, HTTPS port 443) or `KANDA_SMTP_*` fallback from `../.env` (outside the repo, never committed). Pulls active subscribers directly from Cloudflare D1 (`kanda-signups`) via Cloudflare REST API (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, ideal for Remote Agents / cloud) or local `wrangler` auth fallback, tracks SHA-256 deduplication hashes in D1 (`newsletter_sends` via `--edition`) and/or `--state`, and runs in dry-run mode by default:
    ```sh
-   python scripts/newsletter/send_email.py newsletter/YYYY-MM-DD/email.html --subject "AI Newsletter by Kanda IA · 22 dez 2026" --d1 --state ../ig-packs/YYYY-MM-DD/sent_state.json
+   python scripts/newsletter/send_email.py newsletter/YYYY-MM-DD/email.html --subject "AI Newsletter by Kanda IA · 22 dez 2026" --d1 --edition YYYY-MM-DD
    # Add --live only after confirming the dry-run output
+   ```
+
+5. **Promote a reviewed edition to live `kandaia.ao` (after owner's explicit OK)**:
+   Builds live HTML/email/WhatsApp/cover.webp, runs `qa_edition.py`, and updates `newsletter/index.html`, `index.html`, `ig/index.html`, and `sitemap.xml` in one command:
+   ```sh
+   python scripts/newsletter/promote_edition.py ../ig-packs/YYYY-MM-DD/edition.json
    ```
 
 5. **Generate Instagram pack (10 Stories + 12-slide Carousel + caption in PT-AO):**

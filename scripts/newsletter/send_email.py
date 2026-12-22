@@ -7,12 +7,14 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import smtplib
 import ssl
 import subprocess
 import time
 import urllib.request
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import formataddr
 from pathlib import Path
@@ -20,6 +22,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ENV = REPO_ROOT.parent / ".env"
 RESEND_URL = "https://api.resend.com/emails"
+DEFAULT_D1_IDS = {"kanda-signups": "1da2b2ea-248f-4180-9eea-437729ba9255"}
 
 
 def load_env(env_path: Path) -> dict[str, str]:
@@ -78,8 +81,53 @@ def save_sent_hashes(state_path: Path | None, hashes: set[str]) -> None:
     )
 
 
-def fetch_d1_subscribers(db_name: str) -> list[tuple[str, str]]:
-    """Fetch (email, first_name) subscribers from Cloudflare D1 using local wrangler auth."""
+def _interpolate_sql_params(sql: str, params: list[str]) -> str:
+    out = sql
+    for val in params:
+        s = str(val)
+        if not re.fullmatch(r"[A-Za-z0-9._:@+-]*", s):
+            raise ValueError(f"Unsafe parameter for CLI SQL interpolation: {s!r}")
+        out = out.replace("?", f"'{s}'", 1)
+    return out
+
+
+def d1_query(
+    db_name: str,
+    sql: str,
+    params: list[str] | None = None,
+    env_vals: dict[str, str] | None = None,
+) -> list[dict]:
+    """Execute SQL against Cloudflare D1 via REST API (cloud) or wrangler CLI (local fallback)."""
+    ev = env_vals or {}
+    cf_token = os.environ.get("CLOUDFLARE_API_TOKEN") or ev.get("CLOUDFLARE_API_TOKEN", "")
+    cf_account = os.environ.get("CLOUDFLARE_ACCOUNT_ID") or ev.get("CLOUDFLARE_ACCOUNT_ID", "")
+    cf_db_id = (
+        os.environ.get("CLOUDFLARE_D1_DATABASE_ID")
+        or ev.get("CLOUDFLARE_D1_DATABASE_ID")
+        or DEFAULT_D1_IDS.get(db_name, "")
+    )
+
+    if cf_token and cf_account and cf_db_id:
+        url = f"https://api.cloudflare.com/client/v4/accounts/{cf_account}/d1/database/{cf_db_id}/query"
+        payload = json.dumps({"sql": sql, "params": params or []}).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {cf_token}",
+                "Content-Type": "application/json",
+                "User-Agent": "KandaIA-Newsletter/1.0",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if not data.get("success"):
+            raise RuntimeError(f"Cloudflare D1 API error: {data.get('errors')}")
+        result_list = data.get("result") or []
+        return (result_list[0] or {}).get("results") or [] if result_list else []
+
+    final_sql = _interpolate_sql_params(sql, params or [])
     env = {**os.environ, "WRANGLER_HIDE_BANNER": "true"}
     npx_bin = shutil.which("npx") or "npx"
     cmd = [
@@ -92,7 +140,7 @@ def fetch_d1_subscribers(db_name: str) -> list[tuple[str, str]]:
         "--remote",
         "--json",
         "--command",
-        "SELECT email, nome FROM signups ORDER BY created_at ASC;",
+        final_sql,
     ]
     proc = subprocess.run(
         cmd,
@@ -112,8 +160,16 @@ def fetch_d1_subscribers(db_name: str) -> list[tuple[str, str]]:
     if idx == -1:
         raise RuntimeError(f"Unexpected wrangler JSON output: {raw[:300]}")
     payload = json.loads(raw[idx:])
-    rows = (payload[0] or {}).get("results") or []
+    return (payload[0] or {}).get("results") or []
 
+
+def fetch_d1_subscribers(db_name: str, env_vals: dict[str, str] | None = None) -> list[tuple[str, str]]:
+    """Fetch (email, first_name) subscribers from Cloudflare D1."""
+    rows = d1_query(
+        db_name,
+        "SELECT email, nome FROM signups ORDER BY created_at ASC;",
+        env_vals=env_vals,
+    )
     seen: set[str] = set()
     subscribers: list[tuple[str, str]] = []
     for row in rows:
@@ -128,6 +184,32 @@ def fetch_d1_subscribers(db_name: str) -> list[tuple[str, str]]:
         first_name = nome_raw.split()[0] if nome_raw else ""
         subscribers.append((email, first_name))
     return subscribers
+
+
+def fetch_d1_sent_hashes(db_name: str, edition: str, env_vals: dict[str, str] | None = None) -> set[str]:
+    rows = d1_query(
+        db_name,
+        "SELECT email_hash FROM newsletter_sends WHERE edition = ?;",
+        params=[edition],
+        env_vals=env_vals,
+    )
+    return {str(r.get("email_hash") or "").strip() for r in rows if r.get("email_hash")}
+
+
+def record_d1_send(
+    db_name: str,
+    edition: str,
+    email_hash: str,
+    resend_id: str,
+    env_vals: dict[str, str] | None = None,
+) -> None:
+    sent_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    d1_query(
+        db_name,
+        "INSERT OR IGNORE INTO newsletter_sends (edition, email_hash, resend_id, sent_at) VALUES (?, ?, ?, ?);",
+        params=[edition, email_hash, resend_id, sent_at],
+        env_vals=env_vals,
+    )
 
 
 def send_via_resend(api_key: str, from_header: str, to_addr: str, subject: str, html_body: str) -> str:
@@ -181,6 +263,11 @@ def main() -> int:
         help="Fetch subscribers directly from Cloudflare D1 database (default: kanda-signups)",
     )
     parser.add_argument(
+        "--edition",
+        default="",
+        help="Edition slug (e.g. 2026-12-22) for cloud D1 deduplication in newsletter_sends",
+    )
+    parser.add_argument(
         "--state",
         type=Path,
         default=None,
@@ -210,11 +297,14 @@ def main() -> int:
     provider = ("resend" if has_resend else "smtp") if args.provider == "auto" else args.provider
 
     if args.d1:
-        raw_recipients = fetch_d1_subscribers(args.d1)
+        raw_recipients = fetch_d1_subscribers(args.d1, env_vals=env_vals)
     else:
         raw_recipients = [(args.to.strip(), args.name.strip())]
 
     sent_hashes = load_sent_hashes(args.state)
+    if args.d1 and args.edition:
+        sent_hashes |= fetch_d1_sent_hashes(args.d1, args.edition, env_vals=env_vals)
+
     pending: list[tuple[str, str]] = []
     skipped = 0
     for addr, first_name in raw_recipients:
@@ -256,15 +346,19 @@ def main() -> int:
     for idx, (addr, first_name) in enumerate(pending):
         html_body = personalize_html(base_html, first_name)
         masked = mask_email(addr)
+        addr_hash = hash_email(addr)
         try:
             if provider == "resend":
                 msg_id = send_via_resend(resend_key, from_header, addr, args.subject, html_body)
                 print(f"[OK] {masked} (resend id={msg_id})")
             else:
+                msg_id = "smtp"
                 send_via_smtp(host, port, user, password, from_header, addr, args.subject, html_body)
                 print(f"[OK] {masked} (smtp)")
-            sent_hashes.add(hash_email(addr))
+            sent_hashes.add(addr_hash)
             save_sent_hashes(args.state, sent_hashes)
+            if args.d1 and args.edition:
+                record_d1_send(args.d1, args.edition, addr_hash, msg_id, env_vals=env_vals)
             sent_ok += 1
         except Exception as exc:
             print(f"[FAIL] {masked}: {exc}")
