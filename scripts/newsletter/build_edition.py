@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import copy
 import html
 import json
 import re
@@ -542,6 +543,28 @@ def render_whatsapp(data: dict, lang: str, preview: bool) -> str:
     )
 
 
+def export_preview_source(data: dict, json_dir: Path, out_dir: Path) -> None:
+    """Persist a portable edition.json and relative snips/ inside preview out_dir."""
+    portable = copy.deepcopy(data)
+    snips_dir = out_dir / "snips"
+    for idx, story in enumerate(portable.get("stories") or [], 1):
+        if not isinstance(story, dict):
+            continue
+        num = str(story.get("num") or f"{idx:02d}")
+        src = _resolve_snip_path(story, json_dir)
+        if src:
+            snips_dir.mkdir(parents=True, exist_ok=True)
+            ext = src.suffix.lower() or ".jpg"
+            dest = snips_dir / f"{num}{ext}"
+            if src.resolve() != dest.resolve():
+                shutil.copy2(src, dest)
+            story["snip_path"] = f"snips/{dest.name}"
+    (out_dir / "edition.json").write_text(
+        json.dumps(portable, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
 def build_edition(json_path: Path, out_dir: Path, template_path: Path, preview: bool) -> None:
     data = json.loads(json_path.read_text(encoding="utf-8"))
     parts = extract_template_parts(template_path)
@@ -585,6 +608,9 @@ def build_edition(json_path: Path, out_dir: Path, template_path: Path, preview: 
                         im.save(out_dir / "cover.webp", "WEBP", quality=82, method=6)
                 except Exception:
                     pass
+
+    if preview:
+        export_preview_source(data, json_dir, out_dir)
 
 
 def main() -> int:

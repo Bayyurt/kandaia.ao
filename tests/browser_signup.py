@@ -11,7 +11,13 @@ class Q(http.server.SimpleHTTPRequestHandler):
 def run(base, shots):
     posts = []
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE', '/usr/bin/chromium'), args=['--no-sandbox'])
+        launch_kwargs = {'args': ['--no-sandbox']}
+        exe = os.environ.get('CHROMIUM_EXECUTABLE')
+        if exe:
+            launch_kwargs['executable_path'] = exe
+        elif not Path(p.chromium.executable_path).is_file() and Path('/usr/bin/chromium').is_file():
+            launch_kwargs['executable_path'] = '/usr/bin/chromium'
+        b = p.chromium.launch(**launch_kwargs)
         def ctx(w, h, rm='reduce'):
             c = b.new_context(viewport={'width': w, 'height': h}, reduced_motion=rm)
             c.route('https://kanda-api.pages.dev/**', lambda r: (posts.append(r.request.post_data_json),

@@ -21,7 +21,13 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 def check(url, screenshots):
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE', '/usr/bin/chromium'), headless=True)
+        launch_kwargs = {'headless': True}
+        exe = os.environ.get('CHROMIUM_EXECUTABLE')
+        if exe:
+            launch_kwargs['executable_path'] = exe
+        elif not Path(p.chromium.executable_path).is_file() and Path('/usr/bin/chromium').is_file():
+            launch_kwargs['executable_path'] = '/usr/bin/chromium'
+        browser = p.chromium.launch(**launch_kwargs)
         context = browser.new_context(viewport={'width':1440,'height':1000}, reduced_motion='reduce')
         page = context.new_page()
         errors, failed = [], []
