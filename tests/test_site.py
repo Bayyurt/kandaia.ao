@@ -111,7 +111,7 @@ class MultipageSite(unittest.TestCase):
                 editions.add('https://kandaia.ao/newsletter/' + d.name + '/')
                 if (d / 'en' / 'index.html').is_file():
                     editions.add('https://kandaia.ao/newsletter/' + d.name + '/en/')
-        self.assertEqual(set(locs), {'https://kandaia.ao' + route for route in ROUTES} | editions)
+        self.assertEqual(set(locs), {'https://kandaia.ao' + route for route in ROUTES} | editions | {'https://kandaia.ao/ig/'})
     def test_brief_pages_have_no_private_strings(self):
         for path in list((ROOT / 'newsletter').rglob('*.html')) + list((ROOT / 'brief').rglob('*.html')):
             clean = re.sub(r'data:[^"\')\s>]+', '', path.read_text(encoding='utf-8'))
