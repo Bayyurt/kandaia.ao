@@ -23,6 +23,7 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
      python scripts/newsletter/build_edition.py ../kanda-preview/nl/YYYY-MM-DD/edition.json --out newsletter/YYYY-MM-DD
      ```
    Outputs: `index.html` (PT), `en/index.html` (EN), `email.html` (static, no JS), `whatsapp-pt.txt`, `whatsapp-en.txt`, and `kanda-still.png`.
+   Both web pages get SEO tags in `<head>`: a `<title>` with the lead story (story 01), the date and `Kanda IA` (Portuguese date on PT, English on EN), a meta description from the edition TL;DR, `og:title`/`og:description`, and Article JSON-LD naming Kanda IA. `qa_edition.py` checks these tags. `promote_edition.py` keeps `/ig/` in `sitemap.xml` when it adds the new edition.
 
 3. **Run QA & optional screenshots**:
    ```sh

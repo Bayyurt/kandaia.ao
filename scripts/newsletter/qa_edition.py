@@ -82,6 +82,28 @@ def check_edition(edition_dir: Path, preview: bool) -> list[str]:
                 if not href.startswith("https://"):
                     errors.append(f"{page_rel}: source link must start with https:// ({href})")
 
+    # seo checks: lead-story title, meta description and Article JSON-LD
+    for page_rel in ("index.html", "en/index.html"):
+        html_text = (edition_dir / page_rel).read_text(encoding="utf-8")
+        head = html_text[: html_text.find("</head>")]
+        title_m = re.search(r"<title>(.*?)</title>", head, re.S)
+        if not title_m or not title_m.group(1).strip().endswith("· Kanda IA"):
+            errors.append(f"{page_rel}: <title> must be the lead story, the date and Kanda IA")
+        if not re.search(r'<meta name="description" content="[^"]+"', head):
+            errors.append(f"{page_rel}: missing meta description")
+        ld_m = re.search(r'<script type="application/ld\+json">(.*?)</script>', head, re.S)
+        if not ld_m:
+            errors.append(f"{page_rel}: missing Article JSON-LD")
+        else:
+            try:
+                ld = json.loads(ld_m.group(1).replace("<\\/", "</"))
+                if ld.get("@type") != "Article":
+                    errors.append(f"{page_rel}: JSON-LD @type must be Article")
+            except json.JSONDecodeError as exc:
+                errors.append(f"{page_rel}: invalid JSON-LD ({exc})")
+        if 'rel="canonical"' not in head:
+            errors.append(f"{page_rel}: missing canonical link")
+
     edition_json_path = edition_dir / "edition.json"
     if edition_json_path.is_file():
         raw_json = edition_json_path.read_text(encoding="utf-8")

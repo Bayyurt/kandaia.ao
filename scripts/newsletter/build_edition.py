@@ -129,6 +129,88 @@ def render_card(story: dict, idx: int, json_dir: Path) -> str:
     )
 
 
+
+PT_MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+TLDR_PREFIX = re.compile(
+    r"^(Dez histórias dest[ae] (edição|semana)[^.]*?:\s*|Ten stories th(is|at) (edition|week)[^.]*?:\s*"
+    r"|A Kanda IA co-liderou.*?\.\s*E as dez histórias desta edição:\s*"
+    r"|Kanda IA co-led.*?\.\s*Plus the ten stories this edition:\s*)"
+)
+
+
+def seo_date_label(date: str, lang: str) -> str:
+    yyyy, mm, dd = date.split("-")
+    months = PT_MONTHS if lang == "pt" else EN_MONTHS
+    return f"{int(dd)} {months[int(mm) - 1]} {yyyy}"
+
+
+def seo_description(summary: str, limit: int = 160) -> str:
+    """Edition summary (TL;DR) without its boilerplate intro, cut at whole clauses."""
+    text = re.sub(r"\s+", " ", str(summary or "")).strip()
+    text = TLDR_PREFIX.sub("", text, count=1).strip()
+    if text:
+        text = text[0].upper() + text[1:]
+    if len(text) <= limit:
+        return text
+    out = ""
+    for part in re.split(r"(?<=[.;])\s+", text):
+        cand = (out + " " + part).strip()
+        if len(cand) <= limit:
+            out = cand
+        else:
+            break
+    if out:
+        return out if out.endswith((".", "!", "?")) else out.rstrip(";") + "."
+    cut = text[: limit - 1]
+    best = -1
+    for sep in (". ", "; ", ", "):
+        i = cut.rfind(sep)
+        if i > 70:
+            best = i
+            break
+    if best < 0:
+        return cut[: cut.rfind(" ")].rstrip(" ,;:.") + "…"
+    return cut[:best].rstrip(" ,;:") + "."
+
+
+def seo_meta(data: dict, lang: str, canonical: str, og_image: str) -> dict[str, str]:
+    """Lead-story title, summary description and Article JSON-LD for one edition page."""
+    stories = data.get("stories") or []
+    lead = str(stories[0]["title_pt" if lang == "pt" else "title_en"]).strip() if stories else ""
+    lead = re.sub(r"\s+", " ", lead)
+    desc = seo_description(data["tldr_pt" if lang == "pt" else "tldr_en"])
+    title = f"{lead} · {seo_date_label(data['date'], lang)} · Kanda IA" if lead else f"AI Newsletter by Kanda IA · {data['title_date']}"
+    ld = {
+        "@context": "https://schema.org",
+        "@type": "Article",
+        "headline": lead or title,
+        "description": desc,
+        "inLanguage": "pt-PT" if lang == "pt" else "en",
+        "datePublished": data["date"],
+        "mainEntityOfPage": {"@type": "WebPage", "@id": canonical},
+        "url": canonical,
+        "image": [og_image],
+        "author": {"@type": "Organization", "name": "Kanda IA", "url": "https://kandaia.ao/"},
+        "publisher": {
+            "@type": "Organization",
+            "name": "Kanda IA",
+            "url": "https://kandaia.ao/",
+            "logo": {"@type": "ImageObject", "url": "https://kandaia.ao/assets/og-riso.png"},
+        },
+        "isPartOf": {
+            "@type": "Periodical",
+            "name": "AI Newsletter by Kanda IA",
+            "url": "https://kandaia.ao/newsletter/",
+        },
+    }
+    return {
+        "title": esc(title),
+        "description": esc(desc),
+        "jsonld": json.dumps(ld, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"),
+    }
+
+
 def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str, preview: bool) -> str:
     date = data["date"]
     base = PREVIEW_BASE if preview else LIVE_BASE
@@ -179,6 +261,7 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
             ".bt{color:#fff;text-decoration:none}.ba{color:#ffe800;text-decoration:none;border-bottom:2px solid transparent;padding:2px 0}.ba:hover,.ba:focus-visible{border-bottom-color:#ffe800}",
         )
 
+    seo = seo_meta(data, lang, canonical, og_image)
     return (
         f'<!doctype html><html lang="{lang}" data-lang="{lang}"><head><meta charset="utf-8">\n'
         f"{robots_meta}\n"
@@ -187,11 +270,14 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         f'<link rel="alternate" hreflang="en" href="{en_url}">\n'
         f'<link rel="alternate" hreflang="x-default" href="{pt_url}">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"<title>AI Newsletter by Kanda IA · {title_date}</title>"
+        f"<title>{seo['title']}</title>"
+        f'<meta name="description" content="{seo['description']}">'
         f'<meta property="og:type" content="article">'
-        f'<meta property="og:title" content="AI Newsletter by Kanda IA · {title_date}">'
+        f'<meta property="og:title" content="{seo['title']}">'
+        f'<meta property="og:description" content="{seo['description']}">'
         f'<meta property="og:url" content="{canonical}">'
         f'<meta property="og:image" content="{og_image}">'
+        f'<script type="application/ld+json">{seo["jsonld"]}</script>'
         f'<meta name="theme-color" content="#0078bf">{style_html}</head>'
         f'<body><a class="skip" href="#main"><span lang="pt">Saltar para o conteúdo</span><span lang="en">Skip to content</span></a>\n'
         f'<header class="top"><div class="wrap bar"><a class="bt" href="https://kandaia.ao/"><span class="btl">AI NEWSLETTER BY </span>KANDA <b>IA</b></a>'
