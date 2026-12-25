@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import functools
 import http.server
+import json
 import re
 import socketserver
 import threading
@@ -80,6 +81,69 @@ def check_edition(edition_dir: Path, preview: bool) -> list[str]:
             for href in hrefs:
                 if not href.startswith("https://"):
                     errors.append(f"{page_rel}: source link must start with https:// ({href})")
+
+    # seo checks: lead-story title, meta description and Article JSON-LD
+    for page_rel in ("index.html", "en/index.html"):
+        html_text = (edition_dir / page_rel).read_text(encoding="utf-8")
+        head = html_text[: html_text.find("</head>")]
+        title_m = re.search(r"<title>(.*?)</title>", head, re.S)
+        if not title_m or not title_m.group(1).strip().endswith("· Kanda IA"):
+            errors.append(f"{page_rel}: <title> must be the lead story, the date and Kanda IA")
+        if not re.search(r'<meta name="description" content="[^"]+"', head):
+            errors.append(f"{page_rel}: missing meta description")
+        ld_m = re.search(r'<script type="application/ld\+json">(.*?)</script>', head, re.S)
+        if not ld_m:
+            errors.append(f"{page_rel}: missing Article JSON-LD")
+        else:
+            try:
+                ld = json.loads(ld_m.group(1).replace("<\\/", "</"))
+                if ld.get("@type") != "Article":
+                    errors.append(f"{page_rel}: JSON-LD @type must be Article")
+            except json.JSONDecodeError as exc:
+                errors.append(f"{page_rel}: invalid JSON-LD ({exc})")
+        if 'rel="canonical"' not in head:
+            errors.append(f"{page_rel}: missing canonical link")
+
+    edition_json_path = edition_dir / "edition.json"
+    if edition_json_path.is_file():
+        raw_json = edition_json_path.read_text(encoding="utf-8")
+        low_json = raw_json.lower()
+        for phrase in BANNED_PHRASES:
+            if phrase in low_json:
+                errors.append(f"edition.json: banned phrase found: {phrase!r}")
+        for priv in PRIVATE_STRINGS:
+            if priv in low_json:
+                errors.append(f"edition.json: private string found: {priv!r}")
+        for note in PROCESS_NOTES:
+            if note in low_json:
+                errors.append(f"edition.json: internal process note found: {note!r}")
+        try:
+            payload = json.loads(raw_json)
+        except json.JSONDecodeError as exc:
+            errors.append(f"edition.json: invalid JSON ({exc})")
+        else:
+            if not isinstance(payload, dict):
+                errors.append("edition.json: root must be a JSON object")
+            else:
+                for idx, story in enumerate(payload.get("stories") or [], 1):
+                    snip_raw = story.get("snip_path")
+                    if not snip_raw:
+                        continue
+                    snip_str = str(snip_raw)
+                    snip_p = Path(snip_str)
+                    num = story.get("num") or f"{idx:02d}"
+                    if (
+                        snip_p.is_absolute()
+                        or re.match(r"^[A-Za-z]:[\\/]", snip_str)
+                        or ".." in snip_p.parts
+                    ):
+                        errors.append(
+                            f"edition.json: story {num} snip_path must be relative without '..' ({snip_str})"
+                        )
+                    elif not (edition_dir / snip_p).is_file():
+                        errors.append(
+                            f"edition.json: story {num} snip_path missing: {snip_str}"
+                        )
 
     return errors
 

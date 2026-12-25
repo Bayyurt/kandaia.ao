@@ -8,20 +8,22 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
 
 1. **Fetch editorial images** (HTTP `og:image`/editorial + Playwright fallback from `requirements-dev.txt`, shared with `build_ig_pack.py`):
    ```sh
-   python scripts/newsletter/snip_sources.py path/to/edition.json --out path/to/snips
+   python scripts/newsletter/snip_sources.py ../kanda-preview/nl/YYYY-MM-DD/edition.json --out ../kanda-preview/nl/YYYY-MM-DD/snips
    ```
-   Saves uncropped `01.jpg`, `02.jpg`, ... (max width `720px`, natural aspect ratio preserved) from each story's `url`. Reference them via `"snip_path"` in the JSON.
+   Saves uncropped `01.jpg`, `02.jpg`, ... (max width `720px`, natural aspect ratio preserved) from each story's `url`. Store `edition.json` and `snips/` inside `../kanda-preview/nl/YYYY-MM-DD/` and reference images with relative paths (e.g. `"snip_path": "snips/01.jpg"`, no absolute paths or private data) so any fresh Remote conversation can promote without local `/tmp` state.
 
 2. **Build the edition** (Python 3 stdlib only, extracts Riso CSS/SVGs/scripts from `newsletter/2026-12-18/index.html`):
    - **Preview build** (`noindex`, omits `signup.js`, targets `Bayyurt/kanda-preview`):
      ```sh
-     python scripts/newsletter/build_edition.py path/to/edition.json --out path/to/preview/nl/YYYY-MM-DD --preview
+     python scripts/newsletter/build_edition.py ../kanda-preview/nl/YYYY-MM-DD/edition.json --out ../kanda-preview/nl/YYYY-MM-DD --preview
      ```
+     `--preview` also writes a portable `edition.json` and relative `snips/` into the preview directory automatically (even when the input draft was in `/tmp`).
    - **Live build** (for `kandaia.ao/newsletter/YYYY-MM-DD/` after owner's explicit OK):
      ```sh
-     python scripts/newsletter/build_edition.py path/to/edition.json --out newsletter/YYYY-MM-DD
+     python scripts/newsletter/build_edition.py ../kanda-preview/nl/YYYY-MM-DD/edition.json --out newsletter/YYYY-MM-DD
      ```
    Outputs: `index.html` (PT), `en/index.html` (EN), `email.html` (static, no JS), `whatsapp-pt.txt`, `whatsapp-en.txt`, and `kanda-still.png`.
+   Both web pages get SEO tags in `<head>`: a `<title>` with the lead story (story 01), the date and `Kanda IA` (Portuguese date on PT, English on EN), a meta description from the edition TL;DR, `og:title`/`og:description`, and Article JSON-LD naming Kanda IA. `qa_edition.py` checks these tags. `promote_edition.py` keeps `/ig/` in `sitemap.xml` when it adds the new edition.
 
 3. **Run QA & optional screenshots**:
    ```sh
@@ -39,21 +41,21 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
 5. **Promote a reviewed edition to live `kandaia.ao` (after owner's explicit OK)**:
    Builds live HTML/email/WhatsApp/cover.webp, runs `qa_edition.py`, and updates `newsletter/index.html`, `index.html`, `ig/index.html`, and `sitemap.xml` in one command:
    ```sh
-   python scripts/newsletter/promote_edition.py ../ig-packs/YYYY-MM-DD/edition.json
+   python scripts/newsletter/promote_edition.py ../kanda-preview/nl/YYYY-MM-DD/edition.json
    ```
 
-5. **Generate Instagram pack (10 Stories + 12-slide Carousel + caption in PT-AO):**
-   Accepts either `edition.json` or a built `newsletter/YYYY-MM-DD/index.html` (automatically falling back to embedded editorial images in the HTML if needed). Automatically fetches real article images via HTTP with Playwright fallback and caches them in `<out>/media/` (use `--refresh-media` to re-download or `--no-fetch` to skip network fetching). Keeps the Carousel top-right corner clear of Instagram's `X/12` and Story-reshare badges, fills the Story/Carousel safe zones, and supports optional `ig_caption_pt`, `ig_hook_pt`, and `ig_also_pt` fields in `edition.json` for editorial captions:
+6. **Generate Instagram pack (10 Stories + 12-slide Carousel + caption in PT-AO):**
+   Accepts either `edition.json` or a built `newsletter/YYYY-MM-DD/index.html` (automatically falling back to embedded editorial images in the HTML if needed). Automatically fetches real article images via HTTP with Playwright fallback and caches them in `<out>/media/` (use `--refresh-media` to re-download or `--no-fetch` to skip network fetching). Rotates 4 balanced Riso layouts (`GAZETA`, `CARTAZ`, `BLUEPRINT`, `FRONTPAGE` with zero back-to-back repeats) across both Carousel story slides and Stories, keeps the Carousel top-right corner clear of Instagram's `X/12` and Story-reshare badges, fills the Story/Carousel safe zones, and supports optional per-story `ig_layout` (`gazeta`, `cartaz`, `blueprint`, `frontpage`) and `ig_stat_pt` (`"VAL|LABEL"` or list of up to 2) plus edition-level `ig_caption_pt`, `ig_hook_pt`, and `ig_also_pt` fields in `edition.json`:
    ```sh
    python scripts/newsletter/build_ig_pack.py newsletter/YYYY-MM-DD/index.html --out ../ig-packs/YYYY-MM-DD
    ```
    Outputs: `carousel/slide-01-cover.png` … `slide-12-cta.png` (`1080×1350`), `stories/story-01.png` … `story-10.png` (`1080×1920`), `media/`, `caption.txt`, and `preview.html` (with an Instagram safe-zone overlay toggle and caption fold preview; keep rendered packs outside Git).
 
-6. **Publish or draft to Instagram via Buffer GraphQL API (after owner's explicit OK):**
+7. **Publish or draft to Instagram via Buffer GraphQL API (after owner's explicit OK):**
    Reads `BUFFER_API_KEY` from `../.env` (never committed). Dry-run by default:
    ```sh
    python scripts/newsletter/publish_ig.py --check
-   python scripts/newsletter/publish_ig.py ../ig-packs/YYYY-MM-DD
+   python scripts/newsletter/publish_ig.py ../kanda-preview/ig/YYYY-MM-DD
    # Use --mode draft to upload drafts to Buffer, or --mode queue / --mode now after explicit OK
    ```
 
