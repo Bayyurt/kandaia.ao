@@ -45,7 +45,7 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
    ```
 
 6. **Generate Instagram pack (10 Stories + 12-slide Carousel + caption in PT-AO):**
-   Accepts either `edition.json` or a built `newsletter/YYYY-MM-DD/index.html` (automatically falling back to embedded editorial images in the HTML if needed). Automatically fetches real article images via HTTP with Playwright fallback and caches them in `<out>/media/` (use `--refresh-media` to re-download or `--no-fetch` to skip network fetching). Keeps the Carousel top-right corner clear of Instagram's `X/12` and Story-reshare badges, fills the Story/Carousel safe zones, and supports optional `ig_caption_pt`, `ig_hook_pt`, and `ig_also_pt` fields in `edition.json` for editorial captions:
+   Accepts either `edition.json` or a built `newsletter/YYYY-MM-DD/index.html` (automatically falling back to embedded editorial images in the HTML if needed). Automatically fetches real article images via HTTP with Playwright fallback and caches them in `<out>/media/` (use `--refresh-media` to re-download or `--no-fetch` to skip network fetching). Rotates 4 balanced Riso layouts (`GAZETA`, `CARTAZ`, `BLUEPRINT`, `FRONTPAGE` with zero back-to-back repeats) across both Carousel story slides and Stories, keeps the Carousel top-right corner clear of Instagram's `X/12` and Story-reshare badges, fills the Story/Carousel safe zones, and supports optional per-story `ig_layout` (`gazeta`, `cartaz`, `blueprint`, `frontpage`) and `ig_stat_pt` (`"VAL|LABEL"` or list of up to 2) plus edition-level `ig_caption_pt`, `ig_hook_pt`, and `ig_also_pt` fields in `edition.json`:
    ```sh
    python scripts/newsletter/build_ig_pack.py newsletter/YYYY-MM-DD/index.html --out ../ig-packs/YYYY-MM-DD
    ```
