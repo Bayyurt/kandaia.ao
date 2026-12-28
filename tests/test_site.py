@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-ROUTES = ['/', '/aprender/', '/experimentar/', '/comunidade/', '/solucoes/', '/aprender/aprender-com-ia/', '/aprender/escrever-melhor/', '/aprender/verificar-respostas/', '/newsletter/']
+ROUTES = ['/', '/aprender/', '/experimentar/', '/comunidade/', '/solucoes/', '/aprender/aprender-com-ia/', '/aprender/escrever-melhor/', '/aprender/verificar-respostas/', '/newsletter/', '/blog/', '/blog/blood/', '/blog/luanda-creative-summit-2026/']
 
 class Structure(HTMLParser):
     def __init__(self):
@@ -67,7 +67,9 @@ class MultipageSite(unittest.TestCase):
                     self.assertIn(href[1:], dom.ids)
                 elif href.startswith('/'):
                     target = urlsplit(href).path
-                    self.assertTrue((ROOT / target.strip('/') / 'index.html').exists(), (route, href))
+                    linked = ROOT / target.strip('/')
+                    # Internal links point to a page (index.html) or to a real file, e.g. a full-size image.
+                    self.assertTrue((linked / 'index.html').exists() or linked.is_file(), (route, href))
             for asset in dom.assets:
                 clean_asset = asset.split('?')[0].split('#')[0]
                 if clean_asset.startswith(('http://', 'https://', 'data:')):
