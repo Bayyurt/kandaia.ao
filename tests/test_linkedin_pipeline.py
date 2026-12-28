@@ -224,6 +224,33 @@ class LinkedInPipelineTests(unittest.TestCase):
             self.assertEqual(meta["slide_count"], 4)
             self.assertIn("noindex", (out_dir / "index.html").read_text(encoding="utf-8"))
 
+    def test_wait_for_asset_ready_connection_polling(self) -> None:
+        from unittest.mock import patch
+
+        responses = [
+            {"assets": {"edges": [{"node": {"id": "a1", "status": "processing"}}]}},
+            {"assets": {"edges": [{"node": {"id": "a1", "status": "ready"}}]}},
+        ]
+        with (
+            patch.object(publish_ig, "buffer_gql", side_effect=responses) as mock_gql,
+            patch.object(publish_ig.time, "sleep") as mock_sleep,
+        ):
+            status = publish_ig.wait_for_asset_ready("tok", "org1", "a1", max_polls=5, interval=0.1)
+        self.assertEqual(status, "ready")
+        self.assertEqual(mock_gql.call_count, 2)
+        self.assertEqual(mock_sleep.call_count, 1)
+
+    def test_wait_for_asset_ready_raises_on_failed(self) -> None:
+        from unittest.mock import patch
+
+        failed = {"assets": {"edges": [{"node": {"id": "a1", "status": "failed"}}]}}
+        with (
+            patch.object(publish_ig, "buffer_gql", return_value=failed),
+            patch.object(publish_ig.time, "sleep"),
+        ):
+            with self.assertRaises(RuntimeError):
+                publish_ig.wait_for_asset_ready("tok", "org1", "a1", max_polls=3, interval=0.1)
+
 
 if __name__ == "__main__":
     unittest.main()

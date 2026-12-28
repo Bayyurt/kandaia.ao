@@ -75,8 +75,12 @@ mutation PublishPostNow($input: PublishPostNowInput!) {
 ASSETS_STATUS_QUERY = """
 query AssetsStatus($input: AssetsInput!) {
   assets(input: $input) {
-    id
-    status
+    edges {
+      node {
+        id
+        status
+      }
+    }
   }
 }
 """
@@ -319,9 +323,10 @@ def wait_for_asset_ready(
             ASSETS_STATUS_QUERY,
             {"input": {"ids": [asset_id], "organizationId": org_id}},
         )
-        assets = data.get("assets") or []
-        if assets:
-            status = assets[0].get("status")
+        edges = (data.get("assets") or {}).get("edges") or []
+        node = (edges[0].get("node") or {}) if edges else {}
+        if node:
+            status = node.get("status")
             if status == "ready":
                 return status
             if status == "failed":
