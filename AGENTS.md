@@ -7,8 +7,8 @@ Instructions for any coding agent working on this repository (Codex, Antigravity
 
 - **Kanda IA** (`kandaia.ao`) is an Angola-wide AI community: it helps people in Angola learn, try and share AI.
 - Brand hashtag: **#KandaIA**. **No tagline.**
-- Public contact: `info@kandaia.ao` · Instagram: `@kandaia.ao` (https://www.instagram.com/kandaia.ao/).
-- Main content: the site, the **AI Newsletter by Kanda IA** (Monday, Wednesday, Friday), and Instagram.
+- Public contact: `info@kandaia.ao` · Instagram: `@kandaia.ao` (https://www.instagram.com/kandaia.ao/) · LinkedIn: https://www.linkedin.com/company/kandaia/.
+- Main content: the site, the **AI Newsletter by Kanda IA** (Monday, Wednesday, Friday), Instagram, and LinkedIn.
 
 ## 2. Visual identity: Riso Mainframe
 
@@ -26,7 +26,7 @@ Riso print look on cream paper. Keep it on every page. Do not go back to the old
 - **Logo:** the three-ink knot (yellow, pink, blue).
   - **Website:** the *living* avatar, `assets/kanda-avatar.js`: small, unframed, top-right, draggable; dragging cuts a thin slash with code rain that heals; it wanders and returns. Light on phones, off when the visitor prefers reduced motion.
   - **Email:** a *static* still of the logo (`kanda-still.png` in each edition). No animation, no scripts.
-  - **Instagram / socials:** the static Riso three-ink logo on cream.
+  - **Instagram / LinkedIn / socials:** the static Riso three-ink logo on cream.
 - The signup pop-up comes out of the Kanda avatar (`assets/signup.js`).
 - One accent colour and one idea per visual. Use real screenshots ("snips") of news sources, never mock-ups.
 - Details: `.agents/skills/kanda-riso-style/SKILL.md`.

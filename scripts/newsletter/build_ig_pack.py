@@ -492,6 +492,7 @@ def load_from_json(path: Path) -> dict:
         else:
             why_lines = [x.strip() for x in str(why_raw).splitlines() if x.strip()]
         photo_uri, photo_aspect = resolve_local_image(s.get("photo_path"), json_dir)
+        embedded_uri, embedded_aspect = resolve_local_image(s.get("snip_path"), json_dir)
         stories.append(
             {
                 "num": str(s.get("num") or f"{idx:02d}"),
@@ -503,8 +504,8 @@ def load_from_json(path: Path) -> dict:
                 "url": s.get("url", ""),
                 "photo_uri": photo_uri,
                 "photo_aspect": photo_aspect,
-                "embedded_photo_uri": None,
-                "embedded_photo_aspect": None,
+                "embedded_photo_uri": embedded_uri,
+                "embedded_photo_aspect": embedded_aspect,
                 "brief_pt": s["brief_pt"],
                 "why_lines": why_lines,
                 "ig_summary_pt": s.get("ig_summary_pt", ""),
@@ -522,6 +523,11 @@ def load_from_json(path: Path) -> dict:
         "ig_caption_pt": str(data.get("ig_caption_pt", "") or ""),
         "ig_hook_pt": str(data.get("ig_hook_pt", "") or ""),
         "ig_also_pt": str(data.get("ig_also_pt", "") or ""),
+        "li_caption_pt": str(data.get("li_caption_pt", "") or ""),
+        "li_hook_pt": str(data.get("li_hook_pt", "") or ""),
+        "li_also_pt": str(data.get("li_also_pt", "") or ""),
+        "li_doc_title_pt": str(data.get("li_doc_title_pt", "") or ""),
+        "li_first_comment_pt": str(data.get("li_first_comment_pt", "") or ""),
         "stories": stories,
     }
 
@@ -615,6 +621,11 @@ def load_from_html(path: Path) -> dict:
         "ig_caption_pt": "",
         "ig_hook_pt": "",
         "ig_also_pt": "",
+        "li_caption_pt": "",
+        "li_hook_pt": "",
+        "li_also_pt": "",
+        "li_doc_title_pt": "",
+        "li_first_comment_pt": "",
         "stories": stories,
     }
 
@@ -1479,7 +1490,7 @@ def _parse_cover_date(edition: dict) -> dict[str, str]:
         }
 
 
-def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
+def render_carousel_cover_html(edition: dict, font_faces: str, channel: str = "ig") -> str:
     stories = edition["stories"]
     count = len(stories)
     ed_num = str(edition["edition"])
@@ -1487,6 +1498,11 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
     lock_yr = " ".join(x for x in (dt["day_short"], dt["year"]) if x)
     lead = stories[0] if stories else None
     subs = stories[1:3]
+    cover_handle = (
+        "linkedin.com/company/kandaia · kandaia.ao"
+        if channel == "linkedin"
+        else "@kandaia.ao · kandaia.ao/ig"
+    )
 
     lead_html = ""
     if lead:
@@ -1620,14 +1636,26 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
   {sub_grid_html}
   <div class="cta-row">
     <span class="swipe">DESLIZA PARA VER AS {count} →</span>
-    <span class="handle">@kandaia.ao · kandaia.ao/ig</span>
+    <span class="handle">{cover_handle}</span>
   </div>
 </div>
 </div></body></html>"""
 
 
-def render_carousel_frontpage_html(edition: dict, story: dict, slide_idx: int, total_slides: int, font_faces: str) -> str:
+def render_carousel_frontpage_html(
+    edition: dict,
+    story: dict,
+    slide_idx: int,
+    total_slides: int,
+    font_faces: str,
+    channel: str = "ig",
+) -> str:
     acc = story_accent(story)
+    foot_handle = (
+        "linkedin.com/company/kandaia · kandaia.ao"
+        if channel == "linkedin"
+        else "kandaia.ao/ig · @kandaia.ao"
+    )
     title = story["title_pt"]
     if len(title) > 74:
         h_size = 54
@@ -1712,14 +1740,26 @@ h1{{font-family:var(--cond);font-weight:700;font-size:{h_size}px;line-height:.95
   {why_block}
   <div class="foot">
     <div class="dots">{dots}</div>
-    <span class="site-wrap"><span class="site">kandaia.ao/ig · @kandaia.ao</span><span class="arr-cue">→</span></span>
+    <span class="site-wrap"><span class="site">{foot_handle}</span><span class="arr-cue">→</span></span>
   </div>
 </div>
 </div></body></html>"""
 
 
-def render_carousel_gazeta_html(edition: dict, story: dict, slide_idx: int, total_slides: int, font_faces: str) -> str:
+def render_carousel_gazeta_html(
+    edition: dict,
+    story: dict,
+    slide_idx: int,
+    total_slides: int,
+    font_faces: str,
+    channel: str = "ig",
+) -> str:
     logo = STATIC_LOGO_SVG.format(size=44)
+    foot_handle = (
+        "linkedin.com/company/kandaia · kandaia.ao"
+        if channel == "linkedin"
+        else "@kandaia.ao · kandaia.ao/ig"
+    )
     title = story["title_pt"]
     h_size = _story_title_size(title, 56, 52, 46)
     summary = compact_summary(story, max_chars=225)
@@ -1832,7 +1872,7 @@ h1{{font:800 {h_size}px/1.05 var(--cond);color:var(--navy);text-transform:upperc
     {why_block}
   </div>
   <div class="colophon">
-    <span>@kandaia.ao · kandaia.ao/ig</span>
+    <span>{foot_handle}</span>
     <div class="colo-right">
       {_progress_dots_html(slide_idx, total_slides, light=False)}
       <span class="colo-num">#{esc(story["num"])} / {total_stories:02d}</span>
@@ -1841,8 +1881,20 @@ h1{{font:800 {h_size}px/1.05 var(--cond);color:var(--navy);text-transform:upperc
 </div></body></html>"""
 
 
-def render_carousel_cartaz_html(edition: dict, story: dict, slide_idx: int, total_slides: int, font_faces: str) -> str:
+def render_carousel_cartaz_html(
+    edition: dict,
+    story: dict,
+    slide_idx: int,
+    total_slides: int,
+    font_faces: str,
+    channel: str = "ig",
+) -> str:
     logo = STATIC_LOGO_SVG.format(size=42)
+    foot_handle = (
+        "linkedin.com/company/kandaia · kandaia.ao"
+        if channel == "linkedin"
+        else "@kandaia.ao · kandaia.ao/ig"
+    )
     title = story["title_pt"]
     h_size = _story_title_size(title, 54, 50, 44)
     summary = compact_summary(story, max_chars=215)
@@ -1930,15 +1982,27 @@ h1{{font:800 {h_size}px/1.04 var(--cond);color:var(--navy);text-transform:upperc
   <div class="bottom-navy">
     {why_block}
     <div class="foot">
-      <span>@kandaia.ao · kandaia.ao/ig</span>
+      <span>{foot_handle}</span>
       {_progress_dots_html(slide_idx, total_slides, light=True)}
     </div>
   </div>
 </div></body></html>"""
 
 
-def render_carousel_blueprint_html(edition: dict, story: dict, slide_idx: int, total_slides: int, font_faces: str) -> str:
+def render_carousel_blueprint_html(
+    edition: dict,
+    story: dict,
+    slide_idx: int,
+    total_slides: int,
+    font_faces: str,
+    channel: str = "ig",
+) -> str:
     logo = STATIC_LOGO_SVG.format(size=36)
+    foot_handle_html = (
+        "<b>kandaia.ao</b> · linkedin.com/company/kandaia"
+        if channel == "linkedin"
+        else "<b>@kandaia.ao</b> · kandaia.ao/ig"
+    )
     title = story["title_pt"]
     h_size = _story_title_size(title, 56, 51, 46)
     summary = compact_summary(story, max_chars=215)
@@ -2011,25 +2075,38 @@ h1{{font:800 {h_size}px/1.04 var(--cond);color:var(--navy);text-transform:upperc
       {why_block}
     </div>
     <div class="bp-foot">
-      <span><b>@kandaia.ao</b> · kandaia.ao/ig</span>
+      <span>{foot_handle_html}</span>
       {_progress_dots_html(slide_idx, total_slides, light=True)}
     </div>
   </div>
 </div></body></html>"""
 
 
-def render_carousel_story_html(edition: dict, story: dict, slide_idx: int, total_slides: int, font_faces: str) -> str:
+def render_carousel_story_html(
+    edition: dict,
+    story: dict,
+    slide_idx: int,
+    total_slides: int,
+    font_faces: str,
+    channel: str = "ig",
+) -> str:
     layout = story.get("resolved_layout") or "frontpage"
     if layout == "gazeta":
-        return render_carousel_gazeta_html(edition, story, slide_idx, total_slides, font_faces)
+        return render_carousel_gazeta_html(edition, story, slide_idx, total_slides, font_faces, channel=channel)
     if layout == "cartaz":
-        return render_carousel_cartaz_html(edition, story, slide_idx, total_slides, font_faces)
+        return render_carousel_cartaz_html(edition, story, slide_idx, total_slides, font_faces, channel=channel)
     if layout == "blueprint":
-        return render_carousel_blueprint_html(edition, story, slide_idx, total_slides, font_faces)
-    return render_carousel_frontpage_html(edition, story, slide_idx, total_slides, font_faces)
+        return render_carousel_blueprint_html(edition, story, slide_idx, total_slides, font_faces, channel=channel)
+    return render_carousel_frontpage_html(edition, story, slide_idx, total_slides, font_faces, channel=channel)
 
 
-def render_carousel_cta_html(edition: dict, font_faces: str) -> str:
+def render_carousel_cta_html(edition: dict, font_faces: str, channel: str = "ig") -> str:
+    is_li = channel == "linkedin"
+    cta_url = "kandaia.ao/newsletter" if is_li else "kandaia.ao/ig"
+    cta_url_fs = 46 if is_li else 54
+    cta_sub = "LINK NO POST · SEGUE A PÁGINA NO LINKEDIN" if is_li else "LINK NA BIO · @KANDAIA.AO"
+    foot_right = "linkedin.com/company/kandaia" if is_li else "kandaia.ao"
+
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
 html,body{{background:var(--navy);background-image:none;color:#fff}}
@@ -2044,7 +2121,7 @@ h1{{font-family:var(--cond);font-weight:700;font-size:138px;line-height:.98;colo
 .hl-chip{{background:rgba(255,255,255,.08);color:var(--yel);border:2px solid var(--yel);padding:13px 20px;font:700 22px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}}
 .hl-chip.cream{{color:var(--paper);border-color:var(--paper)}}
 .cta-box{{background:var(--yel);color:var(--navy);border:4px solid #fff;box-shadow:10px 10px 0 var(--pink);padding:36px 38px;display:flex;justify-content:space-between;align-items:center}}
-.cta-box .url{{font:700 54px/1 var(--mono);color:var(--navy)}}
+.cta-box .url{{font:700 {cta_url_fs}px/1 var(--mono);color:var(--navy)}}
 .cta-box .sub{{font:700 24px/1.2 var(--mono);text-transform:uppercase;color:var(--blue-t);margin-top:8px}}
 .cta-box .arr{{font:700 66px/1 var(--cond);color:var(--pink)}}
 .foot{{display:flex;justify-content:space-between;align-items:center;border-top:2px solid rgba(255,255,255,.25);padding-top:20px;font:700 22px/1 var(--mono);color:var(--yel);flex:none}}
@@ -2063,13 +2140,13 @@ h1{{font-family:var(--cond);font-weight:700;font-size:138px;line-height:.98;colo
   </div>
   <div class="cta-box">
     <div>
-      <div class="url">kandaia.ao/ig</div>
-      <div class="sub">LINK NA BIO · @KANDAIA.AO</div>
+      <div class="url">{cta_url}</div>
+      <div class="sub">{cta_sub}</div>
     </div>
     <div class="arr">→</div>
   </div>
 </div>
-<div class="foot"><span>#KandaIA · #IAemAngola · #IAparaTodos</span><span>kandaia.ao</span></div>
+<div class="foot"><span>#KandaIA · #IAemAngola · #IAparaTodos</span><span>{foot_right}</span></div>
 </div></body></html>"""
 
 
