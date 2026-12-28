@@ -11,6 +11,7 @@ import json
 import re
 import urllib.parse
 import urllib.request
+from datetime import date as dt_date
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -1438,9 +1439,52 @@ def render_story_html(edition: dict, story: dict, total: int, font_faces: str) -
     return render_story_frontpage_html(edition, story, total, font_faces)
 
 
+_PT_WEEKDAYS_SHORT = ("SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM")
+_PT_MONTHS_SHORT = ("JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ")
+
+
+def _parse_cover_date(edition: dict) -> dict[str, str]:
+    raw_pt = str(edition.get("date_pt", "") or "").strip()
+    parts = [p.strip(".,") for p in raw_pt.split() if p.strip(".,")]
+    if len(parts) >= 4:
+        return {
+            "day_short": parts[0].upper(),
+            "day_month": f"{parts[1]} {parts[2]}".upper(),
+            "year": parts[3],
+        }
+    if len(parts) == 3:
+        day_short = ""
+        try:
+            d = dt_date.fromisoformat(str(edition.get("date", "") or "").strip())
+            day_short = _PT_WEEKDAYS_SHORT[d.weekday()]
+        except ValueError:
+            pass
+        return {
+            "day_short": day_short,
+            "day_month": f"{parts[0]} {parts[1]}".upper(),
+            "year": parts[2],
+        }
+    try:
+        d = dt_date.fromisoformat(str(edition.get("date", "") or "").strip())
+        return {
+            "day_short": _PT_WEEKDAYS_SHORT[d.weekday()],
+            "day_month": f"{d.day} {_PT_MONTHS_SHORT[d.month - 1]}",
+            "year": str(d.year),
+        }
+    except ValueError:
+        return {
+            "day_short": "",
+            "day_month": raw_pt.upper(),
+            "year": "",
+        }
+
+
 def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
     stories = edition["stories"]
     count = len(stories)
+    ed_num = str(edition["edition"])
+    dt = _parse_cover_date(edition)
+    lock_yr = " ".join(x for x in (dt["day_short"], dt["year"]) if x)
     lead = stories[0] if stories else None
     subs = stories[1:3]
 
@@ -1503,25 +1547,31 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
     return f"""<!doctype html><html lang="pt-AO"><head><meta charset="utf-8">{base_styles(font_faces, 1080, 1350)}
 <style>
 .slide{{justify-content:flex-start;gap:0}}
-.masthead{{background:var(--navy);color:#fff;border-top:12px solid var(--yel);padding:24px 54px 22px;display:flex;flex-direction:column;gap:14px;flex:none}}
-.top-row{{display:flex;align-items:center;gap:16px;max-width:730px;flex:none}}
+.masthead{{background:var(--navy);color:#fff;border-top:12px solid var(--yel);padding:22px 54px 20px;display:flex;flex-direction:column;gap:14px;flex:none}}
+.top-row{{display:flex;align-items:center;gap:18px;max-width:760px;flex:none}}
 .logo-circle{{background:var(--paper);border-radius:50%;padding:8px;border:3px solid var(--yel);box-shadow:4px 4px 0 var(--pink);display:inline-flex;flex:none}}
-.brand-meta{{display:flex;flex-direction:column;gap:7px}}
+.brand-meta{{display:flex;flex-direction:column;gap:6px;flex:none}}
 .brand-name{{font:700 36px/.92 var(--cond);color:#fff;letter-spacing:.03em;text-transform:uppercase}}
-.eyebrow{{display:inline-block;background:var(--pink);color:#fff;padding:7px 14px;font:700 18px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;width:fit-content}}
+.eyebrow{{display:inline-block;background:var(--pink);color:#fff;padding:6px 12px;font:700 17px/1 var(--mono);letter-spacing:.07em;text-transform:uppercase;width:fit-content}}
+.top-rule{{width:4px;height:66px;background:var(--yel);flex:none;margin:0 4px}}
+.issue-lockup{{display:flex;align-items:stretch;gap:12px;flex:none}}
+.lock-date{{background:var(--yel);color:var(--navy);border:3px solid var(--navy);box-shadow:5px 5px 0 var(--pink);padding:7px 15px 4px;font:700 64px/.9 var(--cond);text-transform:uppercase;letter-spacing:.01em;display:flex;align-items:center;white-space:nowrap}}
+.lock-stack{{display:flex;flex-direction:column;justify-content:space-between;gap:5px}}
+.lock-ed{{background:var(--pink);color:var(--yel);padding:5px 12px 3px;font:700 36px/.95 var(--cond);text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;border:2px solid var(--yel)}}
+.lock-yr{{font:700 16px/1 var(--mono);color:#fff;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;padding-left:2px}}
 .cover-title{{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin:0}}
 .cover-kicker{{font:500 42px/1.05 var(--sans);color:var(--paper);letter-spacing:.01em;white-space:nowrap}}
 .cover-main{{display:flex;align-items:center;gap:16px;white-space:nowrap}}
 .cover-cond{{font:700 102px/.9 var(--cond);color:var(--yel);text-transform:uppercase;text-shadow:7px 5px 0 var(--pink)}}
 .cover-stamp{{display:inline-block;background:var(--pink);color:var(--yel);padding:6px 18px 2px;border:3px solid var(--yel);box-shadow:6px 6px 0 var(--yel);transform:rotate(-1.8deg);font:700 96px/.92 var(--cond);text-transform:uppercase;flex:none}}
-.ribbon{{background:var(--yel);color:var(--navy);border-top:4px solid var(--navy);border-bottom:6px solid var(--pink);padding:11px 54px;display:flex;justify-content:space-between;align-items:center;font:700 24px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;flex:none}}
-.body{{flex:1;min-height:0;padding:18px 48px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:16px}}
+.ribbon{{background:var(--yel);color:var(--navy);border-top:4px solid var(--navy);border-bottom:6px solid var(--pink);padding:11px 54px;display:flex;justify-content:space-between;align-items:center;font:700 23px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;flex:none}}
+.body{{flex:1;min-height:0;padding:18px 48px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:15px}}
 .lead-card{{background:var(--paper2);border:3px solid var(--navy);display:flex;flex-direction:column;overflow:hidden;flex:none}}
-.lead-img{{width:100%;height:314px;flex:none}}
+.lead-img{{width:100%;height:290px;flex:none}}
 .lead-fallback{{background:var(--navy);color:#fff;padding:28px 24px;display:flex;justify-content:space-between;align-items:center}}
 .lf-num{{font:700 72px/.9 var(--cond);color:var(--yel);text-shadow:4px 4px 0 var(--pink)}}
 .lf-src{{font:700 18px/1 var(--mono);color:#eef2ff}}
-.lead-copy{{padding:15px 20px 17px;border-top:3px solid var(--navy);display:flex;flex-direction:column;gap:8px}}
+.lead-copy{{padding:14px 20px 16px;border-top:3px solid var(--navy);display:flex;flex-direction:column;gap:8px}}
 .lead-meta{{display:flex;justify-content:space-between;align-items:center;gap:12px}}
 .lead-tags{{display:flex;align-items:center;gap:10px}}
 .m-num{{background:var(--navy);color:var(--yel);padding:5px 10px;font:700 22px/1 var(--cond);border:2px solid var(--navy)}}
@@ -1530,7 +1580,7 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
 .l-title{{font:700 44px/1.03 var(--cond);color:var(--navy)}}
 .sub-grid{{display:grid;gap:20px;flex:1;min-height:0}}
 .sub-card{{background:var(--paper2);border:3px solid var(--navy);display:flex;flex-direction:column;overflow:hidden;min-width:0}}
-.sub-img{{width:100%;height:168px;flex:none;border-bottom:3px solid var(--navy)}}
+.sub-img{{width:100%;height:192px;flex:none;border-bottom:3px solid var(--navy)}}
 .sub-copy{{padding:12px 16px 14px;display:flex;flex-direction:column;gap:6px;flex:1;justify-content:center}}
 .sub-meta{{display:flex;align-items:center;gap:8px}}
 .s-num{{background:var(--navy);color:var(--yel);padding:4px 8px;font:700 19px/1 var(--cond)}}
@@ -1545,7 +1595,15 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
     <span class="logo-circle">{STATIC_LOGO_SVG.format(size=60)}</span>
     <div class="brand-meta">
       <span class="brand-name">KANDA IA</span>
-      <span class="eyebrow">AI NEWSLETTER · ED. {esc(edition["edition"])}</span>
+      <span class="eyebrow">AI NEWSLETTER</span>
+    </div>
+    <span class="top-rule" aria-hidden="true"></span>
+    <div class="issue-lockup">
+      <span class="lock-date">{esc(dt["day_month"])}</span>
+      <div class="lock-stack">
+        <span class="lock-ed">ED. {esc(ed_num)}</span>
+        <span class="lock-yr">{esc(lock_yr)}</span>
+      </div>
     </div>
   </div>
   <h1 class="cover-title">
@@ -1556,7 +1614,7 @@ def render_carousel_cover_html(edition: dict, font_faces: str) -> str:
     </span>
   </h1>
 </div>
-<div class="ribbon"><span>{esc(edition["date_pt"])}</span><span>ANGOLA · ÁFRICA · MUNDO</span></div>
+<div class="ribbon"><span>{esc(edition["date_pt"])} · ED. {esc(ed_num)}</span><span>ANGOLA · ÁFRICA · MUNDO</span></div>
 <div class="body">
   {lead_html}
   {sub_grid_html}
