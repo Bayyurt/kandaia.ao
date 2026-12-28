@@ -55,8 +55,8 @@ if(!document.querySelector('.k-bg')){
 const topWrap=document.querySelector('header.top .wrap')||document.querySelector('header.top');
 if(topWrap&&!document.querySelector('.k-chrome')){
  const c=document.createElement('div');c.className='k-chrome';c.setAttribute('aria-hidden','true');
- const seg=(location.pathname.split('/').filter(Boolean)[0]||'home').toLowerCase();
- const LABELS={home:['INÍCIO','HOME'],aprender:['APRENDER','LEARN'],experimentar:['EXPERIMENTAR','TRY IT'],comunidade:['COMUNIDADE','COMMUNITY'],newsletter:['NEWSLETTER','NEWSLETTER'],solucoes:['SOLUÇÕES','SOLUTIONS'],ig:['INSTAGRAM','INSTAGRAM']};
+ const seg=(document.body.dataset.section||location.pathname.split('/').filter(Boolean)[0]||'home').toLowerCase();
+ const LABELS={home:['INÍCIO','HOME'],aprender:['APRENDER','LEARN'],experimentar:['EXPERIMENTAR','TRY IT'],comunidade:['COMUNIDADE','COMMUNITY'],newsletter:['NEWSLETTER','NEWSLETTER'],blog:['BLOG','BLOG'],solucoes:['SOLUÇÕES','SOLUTIONS'],ig:['INSTAGRAM','INSTAGRAM']};
  const pair=LABELS[seg]||[seg.toUpperCase(),seg.toUpperCase()];
  c.innerHTML='<span><span class="pt">KANDA IA — '+pair[0]+'</span><span class="en">KANDA IA — '+pair[1]+'</span></span><span class="k-live">● ONLINE</span>';
  topWrap.appendChild(c);
