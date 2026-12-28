@@ -72,6 +72,24 @@ mutation PublishPostNow($input: PublishPostNowInput!) {
 }
 """
 
+ASSETS_STATUS_QUERY = """
+query AssetsStatus($input: AssetsInput!) {
+  assets(input: $input) {
+    id
+    status
+  }
+}
+"""
+
+MIME_BY_EXT = {
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "gif": "image/gif",
+    "pdf": "application/pdf",
+}
+
 
 def load_buffer_token() -> str:
     """Load BUFFER_API_KEY from environment or local .env files."""
@@ -121,13 +139,19 @@ def buffer_gql(token: str, query: str, variables: dict | None = None) -> dict:
     return data.get("data") or {}
 
 
-def discover_instagram_channel(token: str, explicit_channel_id: str | None = None) -> tuple[str, dict]:
-    """Return (organization_id, instagram_channel_dict)."""
+def discover_channel(
+    token: str,
+    service: str,
+    explicit_channel_id: str | None = None,
+    preferred_type: str | None = None,
+) -> tuple[str, dict]:
+    """Return (organization_id, channel_dict) matching service (and optionally preferred_type)."""
     acc = buffer_gql(token, "{ account { id organizations { id name } } }")
     orgs = (acc.get("account") or {}).get("organizations") or []
     if not orgs:
         raise RuntimeError("No Buffer organizations found for this token.")
 
+    fallback: tuple[str, dict] | None = None
     for org in orgs:
         oid = org["id"]
         ch_data = buffer_gql(
@@ -150,10 +174,22 @@ def discover_instagram_channel(token: str, explicit_channel_id: str | None = Non
             if explicit_channel_id:
                 if ch["id"] == explicit_channel_id:
                     return oid, ch
-            elif ch.get("service") == "instagram":
-                return oid, ch
+            elif ch.get("service") == service:
+                if preferred_type and ch.get("type") == preferred_type:
+                    return oid, ch
+                if not preferred_type:
+                    return oid, ch
+                if fallback is None:
+                    fallback = (oid, ch)
 
-    raise RuntimeError("No Instagram channel found in Buffer account.")
+    if fallback is not None:
+        return fallback
+    raise RuntimeError(f"No {service} channel found in Buffer account.")
+
+
+def discover_instagram_channel(token: str, explicit_channel_id: str | None = None) -> tuple[str, dict]:
+    """Return (organization_id, instagram_channel_dict)."""
+    return discover_channel(token, "instagram", explicit_channel_id=explicit_channel_id)
 
 
 def _b64(value: str) -> str:
@@ -161,10 +197,10 @@ def _b64(value: str) -> str:
 
 
 def upload_asset_tus(token: str, org_id: str, file_path: Path) -> str:
-    """Upload a local image to Buffer via Tus and return the resulting assetId."""
+    """Upload a local image or PDF document to Buffer via Tus and return the resulting assetId."""
     raw = file_path.read_bytes()
     ext = file_path.suffix.lower().lstrip(".")
-    mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext or 'png'}"
+    mime = MIME_BY_EXT.get(ext, f"image/{ext or 'png'}")
     metadata = ",".join(
         [
             f"filename {_b64(file_path.name)}",
@@ -209,7 +245,7 @@ def upload_asset_tus(token: str, org_id: str, file_path: Path) -> str:
         method="PATCH",
     )
     try:
-        with urllib.request.urlopen(patch_req, timeout=60) as resp:
+        with urllib.request.urlopen(patch_req, timeout=120) as resp:
             headers = {k.lower(): v for k, v in resp.headers.items()}
             resp_body = resp.read().decode("utf-8", "ignore").strip()
     except urllib.error.HTTPError as exc:
@@ -268,7 +304,39 @@ def create_ig_post(
     return res.get("post") or res
 
 
-def wait_and_retry_live_post(token: str, post: dict, label: str, max_retries: int = 2) -> dict:
+def wait_for_asset_ready(
+    token: str,
+    org_id: str,
+    asset_id: str,
+    max_polls: int = 15,
+    interval: float = 2.0,
+) -> str | None:
+    """Poll Buffer asset status until 'ready', raising if 'failed'."""
+    status: str | None = None
+    for _ in range(max_polls):
+        data = buffer_gql(
+            token,
+            ASSETS_STATUS_QUERY,
+            {"input": {"ids": [asset_id], "organizationId": org_id}},
+        )
+        assets = data.get("assets") or []
+        if assets:
+            status = assets[0].get("status")
+            if status == "ready":
+                return status
+            if status == "failed":
+                raise RuntimeError(f"Buffer asset processing failed (asset_id={asset_id})")
+        time.sleep(interval)
+    return status
+
+
+def wait_and_retry_live_post(
+    token: str,
+    post: dict,
+    label: str,
+    max_retries: int = 2,
+    max_polls: int = 4,
+) -> dict:
     """Poll a live Buffer post until settled and retry on error before moving on."""
     post_id = post.get("id")
     if not post_id:
@@ -278,7 +346,7 @@ def wait_and_retry_live_post(token: str, post: dict, label: str, max_retries: in
     retries = 0
     while True:
         poll_count = 0
-        while current.get("status") == "sending" and poll_count < 4:
+        while current.get("status") == "sending" and poll_count < max_polls:
             time.sleep(5)
             poll_count += 1
             data = buffer_gql(token, GET_POST_QUERY, {"input": {"id": post_id}})

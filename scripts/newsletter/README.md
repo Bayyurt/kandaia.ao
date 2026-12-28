@@ -59,6 +59,21 @@ Reusable scripts to produce **AI Newsletter by Kanda IA** editions in **Riso Mai
    # Use --mode draft to upload drafts to Buffer, or --mode queue / --mode now after explicit OK
    ```
 
+8. **Generate LinkedIn PDF carousel pack (12-slide PDF + slides + contact sheet + PT-AO copy):**
+   Accepts either `edition.json` (using `snip_path` automatically as fallback if full-res fetch fails or `--no-fetch` is set) or a built `newsletter/YYYY-MM-DD/index.html`. Reuses the same 4-layout Riso carousel rotation with LinkedIn branding (`linkedin.com/company/kandaia · kandaia.ao` footers, `kandaia.ao/newsletter` CTA, no "link na bio"). Supports optional edition-level `li_caption_pt`, `li_hook_pt`, `li_also_pt`, `li_doc_title_pt`, and `li_first_comment_pt` fields in `edition.json`. Media cache defaults to the system temp dir (never written inside `--out`):
+   ```sh
+   python scripts/newsletter/build_linkedin_pack.py ../kanda-preview/nl/YYYY-MM-DD/edition.json --out ../kanda-preview/li/YYYY-MM-DD
+   ```
+   Outputs: `slides/slide-01-cover.png` … `slide-12-cta.png` (`1080×1350`), `kanda-newsletter-YYYY-MM-DD-edN.pdf`, `contact-sheet.png`, `caption.txt`, `meta.json`, `preview.html`, and `index.html` (`noindex` swipeable viewer).
+
+9. **Publish or draft to LinkedIn Company Page via Buffer GraphQL + Tus API (after owner's explicit OK):**
+   Reads `BUFFER_API_KEY` from environment or `../.env`. Dry-run by default:
+   ```sh
+   python scripts/newsletter/publish_linkedin.py --check
+   python scripts/newsletter/publish_linkedin.py ../kanda-preview/li/YYYY-MM-DD
+   # Use --mode draft to save a draft in Buffer, or --mode queue / --mode now after explicit OK
+   ```
+
 ## Smoke test
 
 ```sh
