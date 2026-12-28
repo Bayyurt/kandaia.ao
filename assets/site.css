@@ -376,3 +376,25 @@ section.space-section{scroll-margin-top:116px}
 @media(max-width:860px){
  .card.nl-feature,.card.event-showcase{grid-template-columns:1fr;gap:20px;padding:20px!important}
 }
+
+/* Homepage hero mobile-first cleanup */
+.hero-home .actions{align-items:center;gap:14px 18px}
+.hero-home .actions .text-link{font-weight:700;min-height:40px;display:inline-flex;align-items:center}
+@media(max-width:760px){
+ body[data-section="home"] .wx-strip,
+ body[data-section="home"] .k-chrome{display:none!important}
+ body[data-section="home"] header.top .bar{padding:4px 0;min-height:44px}
+ .hero-home{padding:20px 0 24px!important}
+ .hero-home .wrap{gap:20px!important}
+ .hero-home .hero-intro h1,.hero-home .glitch-wrap{font-size:clamp(40px,12vw,54px)!important;margin:0 0 8px!important;line-height:.96!important}
+ .hero-home .lead{font-size:.98rem;margin:0 0 14px!important;padding-left:12px!important}
+ .hero-home .actions{gap:10px 16px}
+ .hero-home .actions .btn{padding:11px 16px!important;font-size:12px!important}
+ .holo.featured.hero-nl{padding:14px!important;gap:10px!important}
+ .hero-nl h2{font-size:1.4rem!important}
+ .hero-nl .nl-feature-points{margin:0!important;gap:6px!important}
+ .hero-nl .nl-feature-points li{grid-template-columns:68px minmax(0,1fr);gap:8px;font-size:.86rem;line-height:1.35}
+ .hero-nl .nl-feature-actions{gap:10px 14px;align-items:center}
+ .hero-nl .nl-feature-actions .btn{padding:10px 14px!important;font-size:12px!important}
+}
+
