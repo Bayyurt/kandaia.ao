@@ -230,10 +230,47 @@ header.top .lang button[aria-pressed=true]{background:var(--yel)!important;color
 .glitch{color:var(--blue-t)!important;-webkit-text-fill-color:var(--blue-t)!important;background:none!important;animation:none!important}
 .lead{color:var(--navy);border-left:4px solid var(--pink)!important}
 .main-note{color:var(--navy2);font-family:var(--mono)}
-/* buttons */
-.btn{color:var(--navy)!important;background:var(--yel)!important;border:2px solid var(--navy)!important;border-radius:0!important;box-shadow:4px 4px 0 var(--pink)!important;font-family:var(--mono);clip-path:none!important}
-.btn:hover{transform:translate(-1px,-1px);box-shadow:6px 6px 0 var(--blue)!important}
-.btn-g{background:var(--paper2)!important;box-shadow:4px 4px 0 var(--blue)!important}
+/* buttons — unified Riso sticker look & spring action matching top nav */
+.btn,button[type=submit].btn,.bp-link{
+ color:var(--navy)!important;
+ background:var(--yel)!important;
+ border:2px solid #09122e!important;
+ border-radius:0!important;
+ box-shadow:3px 3px 0 var(--pink)!important;
+ font:800 15px/1 var(--cond)!important;
+ letter-spacing:.045em!important;
+ text-transform:uppercase!important;
+ padding:11px 18px!important;
+ min-height:40px!important;
+ clip-path:none!important;
+ display:inline-flex!important;
+ align-items:center!important;
+ justify-content:center!important;
+ gap:6px;
+ transform:rotate(-0.6deg);
+ transition:transform .2s cubic-bezier(.22,1.5,.36,1),box-shadow .2s cubic-bezier(.22,1.5,.36,1),filter .14s ease!important;
+ cursor:pointer;
+}
+.btn-g{
+ background:var(--paper2)!important;
+ color:var(--navy)!important;
+ box-shadow:3px 3px 0 var(--blue)!important;
+ transform:rotate(0.5deg);
+}
+.btn:hover,.btn:focus-visible,button[type=submit].btn:hover,button[type=submit].btn:focus-visible,.bp-link:hover,.bp-link:focus-visible{
+ transform:translate(-2px,-3px) rotate(0deg) scale(1.03)!important;
+ box-shadow:5px 5px 0 var(--blue)!important;
+ filter:brightness(1.04);
+}
+.btn-g:hover,.btn-g:focus-visible{
+ background:var(--yel)!important;
+ box-shadow:5px 5px 0 var(--pink)!important;
+}
+.btn:active,button[type=submit].btn:active,.bp-link:active{
+ transform:translate(1px,1px) rotate(0deg) scale(.98)!important;
+ box-shadow:1px 1px 0 var(--navy)!important;
+}
+.btn:disabled{opacity:.6;cursor:wait;transform:none!important}
 /* panels and cards */
 .holo,.card,.chatcard,.box,.prompt,.privacy,.participate,.exercise-layout>*,.community-layout>*{background:var(--paper2)!important;border:2px solid var(--navy)!important;border-radius:0!important;box-shadow:6px 6px 0 rgba(0,120,191,.35)!important;clip-path:none!important;color:var(--navy)}
 .holo.featured{box-shadow:6px 6px 0 rgba(255,72,176,.8),-4px -4px 0 rgba(255,232,0,.9)!important}
@@ -624,15 +661,16 @@ header.top .lang button[aria-pressed=true]{
 }
 .bp-head h2{color:#fffaf0!important;text-shadow:3px 3px 0 var(--navy)!important}
 .bp-head .bp-link{
- color:var(--yel)!important;
- font:700 12px/1 var(--mono);
+ color:var(--navy)!important;
+ font:800 14px/1 var(--cond)!important;
  text-transform:uppercase;
- letter-spacing:.06em;
- padding:8px 12px;
- border:2px solid var(--yel);
- background:var(--navy);
+ letter-spacing:.045em;
+ padding:9px 14px!important;
+ min-height:36px!important;
+ border:2px solid #09122e!important;
+ background:var(--yel)!important;
  text-decoration:none;
- box-shadow:3px 3px 0 var(--pink);
+ box-shadow:3px 3px 0 var(--pink)!important;
 }
 .theme-blueprint .blog-card{
  background:var(--paper2)!important;
@@ -750,22 +788,20 @@ header.top .lang button[aria-pressed=true]{
  .bp-ruler{width:8px}
 }
 
-/* Living Riso print background + side margin rails (eliminates stale empty margins) */
-body[data-section="home"]{
- background:
-  radial-gradient(rgba(18,32,74,.055) 1.2px,transparent 1.2px),
-  var(--paper)!important;
- background-size:20px 20px!important;
-}
-.hero-home{
- position:relative;
- overflow:hidden;
+/* Living Riso print background applied globally across EVERY page & full height */
+html,body{
  background:
   radial-gradient(rgba(18,32,74,.07) 1.3px,transparent 1.3px),
   linear-gradient(to right,rgba(0,120,191,.045) 1px,transparent 1px),
   linear-gradient(to bottom,rgba(0,120,191,.045) 1px,transparent 1px),
   var(--paper)!important;
  background-size:18px 18px,90px 90px,90px 90px!important;
+ background-attachment:scroll!important;
+}
+.hero-home{
+ position:relative;
+ overflow:hidden;
+ background:transparent!important;
 }
 .hero-home .wrap{position:relative;z-index:2}
 @media(min-width:1100px){
