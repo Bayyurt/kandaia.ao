@@ -114,6 +114,34 @@ def check_edition(edition_dir: Path, preview: bool) -> list[str]:
         if not preview and "/assets/signup-capture.js" not in html_text:
             errors.append(f"{page_rel}: live edition must load /assets/signup-capture.js")
 
+    # unified Riso shell: frontpage .riso-ambient + sticky 5-tab site header + edition-shell CSS/JS
+    required_nav = [
+        "https://kandaia.ao/aprender/",
+        "https://kandaia.ao/experimentar/",
+        "https://kandaia.ao/comunidade/",
+        "https://kandaia.ao/newsletter/",
+        "https://kandaia.ao/blog/",
+    ]
+    for page_rel in ("index.html", "en/index.html"):
+        html_text = (edition_dir / page_rel).read_text(encoding="utf-8")
+        if 'class="riso-ambient"' not in html_text:
+            errors.append(f"{page_rel}: missing .riso-ambient background layer")
+        if "kanda-site-top" not in html_text:
+            errors.append(f"{page_rel}: missing unified header.top.kanda-site-top")
+        for nav_url in required_nav:
+            if f'href="{nav_url}"' not in html_text:
+                errors.append(f"{page_rel}: missing top nav link {nav_url}")
+        if preview:
+            if 'id="kanda-edition-shell-css"' not in html_text:
+                errors.append(f"{page_rel}: --preview must inline kanda-edition-shell-css")
+            if 'id="kanda-edition-shell-js"' not in html_text:
+                errors.append(f"{page_rel}: --preview must inline kanda-edition-shell-js")
+        else:
+            if "/assets/edition-shell.css?v=1" not in html_text:
+                errors.append(f"{page_rel}: live edition must load /assets/edition-shell.css?v=1")
+            if "/assets/edition-shell.js?v=1" not in html_text:
+                errors.append(f"{page_rel}: live edition must load /assets/edition-shell.js?v=1")
+
     edition_json_path = edition_dir / "edition.json"
     if edition_json_path.is_file():
         raw_json = edition_json_path.read_text(encoding="utf-8")

@@ -21,8 +21,8 @@
 <meta name="twitter:description" content="Oficina de 3 horas da Digital Balance × Kanda IA no Luanda Creative Summit 2026 (#LCS26).">
 <meta name="twitter:image" content="https://kandaia.ao/comunidade/lcs26-foto-1.webp">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Luanda Creative Summit 2026: Como usar a IA no trabalho","description":"Oficina de 3 horas da Digital Balance × Kanda IA no Luanda Creative Summit 2026 (#LCS26) no Papaya Creative Studio em Luanda.","inLanguage":["pt-AO","en"],"datePublished":"2026-12-20","dateModified":"2026-12-28","mainEntityOfPage":{"@type":"WebPage","@id":"https://kandaia.ao/blog/luanda-creative-summit-2026/"},"url":"https://kandaia.ao/blog/luanda-creative-summit-2026/","image":["https://kandaia.ao/comunidade/lcs26-foto-1.webp"],"author":{"@type":"Organization","name":"Kanda IA","url":"https://kandaia.ao/"},"publisher":{"@type":"Organization","name":"Kanda IA","url":"https://kandaia.ao/","logo":{"@type":"ImageObject","url":"https://kandaia.ao/assets/og-riso.png"}}}</script>
-<link rel="stylesheet" href="/assets/site.css?v=14">
-<link rel="stylesheet" href="/assets/blog.css?v=2">
+<link rel="stylesheet" href="/assets/site.css?v=15">
+<link rel="stylesheet" href="/assets/blog.css?v=3">
 <style id="sessoes-css">
 .sessions-head{margin:8px 0 22px}
 .sessions-head h2{font-family:var(--cond);font-weight:700;font-size:clamp(2rem,6vw,3rem);letter-spacing:0;text-shadow:none;color:var(--blue-t);text-transform:uppercase}
@@ -73,9 +73,12 @@
 .lcs-moments>.msub{margin:0 0 16px;color:var(--navy2);font-size:.95rem}
 .lm-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
 .lm-tabs input{position:absolute;opacity:0;pointer-events:none}
-.lm-tabs label{cursor:pointer;font:700 .78rem/1.1 var(--mono);letter-spacing:.05em;text-transform:uppercase;border:2px solid var(--navy);padding:10px 12px;background:var(--paper);color:var(--navy);box-shadow:3px 3px 0 rgba(16,26,64,.18);user-select:none}
+.lm-tabs label{cursor:pointer;font:800 13.5px/1 var(--cond);letter-spacing:.045em;text-transform:uppercase;border:2px solid #09122e;border-radius:0;padding:10px 13px;background:var(--paper);color:var(--navy);box-shadow:3px 3px 0 var(--blue);transform:rotate(-0.5deg);transition:transform .2s cubic-bezier(.22,1.5,.36,1),box-shadow .2s cubic-bezier(.22,1.5,.36,1),background .14s ease,filter .14s ease;user-select:none}
+.lm-tabs label:nth-of-type(even){transform:rotate(0.5deg)}
 .lm-tabs label .k{color:var(--pink);margin-right:6px}
-.lm-tabs input:checked+label{background:var(--navy);color:var(--yel);box-shadow:3px 3px 0 #ff48b0}
+.lm-tabs label:hover{background:var(--yel);transform:translate(-2px,-3px) rotate(0deg) scale(1.03);box-shadow:5px 5px 0 var(--pink);filter:brightness(1.04)}
+.lm-tabs label:active{transform:translate(1px,1px) rotate(0deg) scale(.98);box-shadow:1px 1px 0 var(--navy)}
+.lm-tabs input:checked+label{background:var(--navy);color:var(--yel);border-color:#09122e;box-shadow:3px 3px 0 #ff48b0;outline:2px solid var(--yel);outline-offset:2px;transform:rotate(0deg) translateY(-1px)}
 .lm-tabs input:focus-visible+label{outline:3px solid #ff48b0;outline-offset:2px}
 .lm-panel{display:none;border:3px solid var(--navy);background:var(--paper2,#fffdf5);padding:20px;box-shadow:6px 6px 0 #ff48b0}
 #lm1:checked~.lm-panels .p1,#lm2:checked~.lm-panels .p2,#lm3:checked~.lm-panels .p3,#lm4:checked~.lm-panels .p4{display:grid}
@@ -104,18 +107,22 @@
 .lm-journey li.ar{border:0;padding:7px 0;color:var(--pink)}
 .lm-map{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:860px){.lm-panel{grid-template-columns:1fr}.lm-steps{grid-template-columns:1fr 1fr}.lm-map{grid-template-columns:1fr}}
-@media (max-width:520px){.lm-vs{grid-template-columns:1fr}.lm-steps{grid-template-columns:1fr}.lm-panel{padding:14px}.lm-tabs label{font-size:.7rem;padding:9px 9px}}
+@media (max-width:520px){.lm-vs{grid-template-columns:1fr}.lm-steps{grid-template-columns:1fr}.lm-panel{padding:14px}.lm-tabs label{font-size:12px;padding:8px 9px}}
 .lcs-dl{margin-top:26px;border:3px solid var(--navy);background:linear-gradient(135deg,#1a0830,#2b0a3d 55%,#160a33);color:#fff;padding:22px;box-shadow:7px 7px 0 #ffe800;position:relative;overflow:hidden}
 .lcs-dl h4{font-family:var(--cond);font-weight:700;font-size:clamp(1.45rem,3.4vw,2rem);line-height:1.05;margin:0 0 6px;color:#ffe800;text-transform:uppercase}
 .lcs-dl p{margin:0 0 14px;color:#f3e9ff;line-height:1.45}
 .lcs-dl form{display:flex;flex-wrap:wrap;gap:10px}
 .lcs-dl input[type=email]{flex:1 1 240px;min-width:0;font:600 1rem/1.2 inherit;padding:12px 14px;border:3px solid #ffe800;background:#fff;color:#101a40}
-.lcs-dl button{font:700 1.15rem/1 var(--cond);text-transform:uppercase;letter-spacing:.03em;padding:12px 18px;border:3px solid #ffe800;background:#ff48b0;color:#fff;cursor:pointer;box-shadow:4px 4px 0 #ffe800}
+.lcs-dl button{font:800 15px/1 var(--cond);text-transform:uppercase;letter-spacing:.045em;padding:12px 18px;border:2px solid #ffe800;border-radius:0;background:#ff48b0;color:#12204a;cursor:pointer;box-shadow:3px 3px 0 #ffe800;transform:rotate(-0.6deg);transition:transform .2s cubic-bezier(.22,1.5,.36,1),box-shadow .2s cubic-bezier(.22,1.5,.36,1),background .14s ease,filter .14s ease}
+.lcs-dl button:hover,.lcs-dl button:focus-visible{background:#ffe800;color:#12204a;border-color:#09122e;transform:translate(-2px,-3px) rotate(0deg) scale(1.03);box-shadow:5px 5px 0 #0078bf;filter:brightness(1.04)}
+.lcs-dl button:active{transform:translate(1px,1px) rotate(0deg) scale(.98);box-shadow:1px 1px 0 #ffe800}
 .lcs-dl .hp{position:absolute;left:-9999px}
 .lcs-dl .dl-msg{margin:10px 0 0;font-weight:600;color:#ffe800}
 .lcs-dl .dl-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
-.lcs-dl .dl-links a{display:inline-flex;align-items:center;gap:8px;font:700 1.1rem/1 var(--cond);text-transform:uppercase;padding:12px 16px;border:3px solid #ffe800;background:#ffe800;color:#101a40;text-decoration:none;box-shadow:4px 4px 0 #ff48b0}
-.lcs-dl .dl-links a.alt{background:transparent;color:#ffe800}
+.lcs-dl .dl-links a{display:inline-flex;align-items:center;gap:8px;font:800 15px/1 var(--cond);text-transform:uppercase;letter-spacing:.045em;padding:12px 16px;border:2px solid #ffe800;border-radius:0;background:#ffe800;color:#12204a;text-decoration:none;box-shadow:3px 3px 0 #ff48b0;transform:rotate(-0.5deg);transition:transform .2s cubic-bezier(.22,1.5,.36,1),box-shadow .2s cubic-bezier(.22,1.5,.36,1),background .14s ease,filter .14s ease}
+.lcs-dl .dl-links a.alt{background:transparent;color:#ffe800;box-shadow:3px 3px 0 #0078bf;transform:rotate(0.5deg)}
+.lcs-dl .dl-links a:hover,.lcs-dl .dl-links a:focus-visible{background:#ff48b0;color:#12204a;border-color:#ffe800;transform:translate(-2px,-3px) rotate(0deg) scale(1.03);box-shadow:5px 5px 0 #ffe800;filter:brightness(1.04)}
+.lcs-dl .dl-links a:active{transform:translate(1px,1px) rotate(0deg) scale(.98);box-shadow:1px 1px 0 #ffe800}
 .lcs-dl small{display:block;margin-top:12px;color:#cfc2e6;font-size:.8rem}
 .lcs-dl [hidden]{display:none!important}
 </style>

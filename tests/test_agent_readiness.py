@@ -43,11 +43,42 @@ class EditionSignup(unittest.TestCase):
                 self.assertEqual(t.count('/assets/signup.js?v=7'), 1)
                 self.assertIn('NewsArticle', ld_types(t))
                 self.assertIn('application/rss+xml', t)
+                self.assertIn('class="riso-ambient"', t)
+                self.assertIn('kanda-site-top', t)
+                self.assertIn('/assets/edition-shell.css?v=1', t)
+                self.assertIn('/assets/edition-shell.js?v=1', t)
+                self.assertNotIn('background:#05050a', t)
+                for nav_url in [
+                    'https://kandaia.ao/aprender/',
+                    'https://kandaia.ao/experimentar/',
+                    'https://kandaia.ao/comunidade/',
+                    'https://kandaia.ao/newsletter/',
+                    'https://kandaia.ao/blog/',
+                ]:
+                    self.assertIn(f'href="{nav_url}"', t)
 
     def test_builder_adds_signup_to_new_editions(self):
         src = (ROOT / "scripts/newsletter/build_edition.py").read_text()
         self.assertIn("signup_block(", src)
         self.assertIn("NewsArticle", src)
+        self.assertIn("edition_header_html(", src)
+        self.assertIn("edition_ambient_html(", src)
+
+    def test_builder_and_qa_pass_with_unified_shell(self):
+        import sys
+        import tempfile
+        nl_scripts = str(ROOT / "scripts/newsletter")
+        if nl_scripts not in sys.path:
+            sys.path.insert(0, nl_scripts)
+        import build_edition
+        import qa_edition
+        sample = ROOT / "scripts/newsletter/example_edition.json"
+        for preview in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "ed"
+                build_edition.build_edition(sample, out, build_edition.DEFAULT_TEMPLATE, preview=preview)
+                errors = qa_edition.check_edition(out, preview=preview)
+                self.assertEqual(errors, [], (preview, errors))
 
 
 class NoJsFallback(unittest.TestCase):

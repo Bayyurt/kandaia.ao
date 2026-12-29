@@ -18,6 +18,14 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 from edition_signup import CAPTURE_SCRIPT, signup_block, top_link  # noqa: E402
+from edition_shell import (  # noqa: E402
+    SHELL_CSS_TAG,
+    SHELL_JS_TAG,
+    edition_ambient_html,
+    edition_header_html,
+    inline_shell_css_tag,
+    inline_shell_js_tag,
+)
 
 FEED_LINK = '<link rel="alternate" type="application/rss+xml" title="Kanda IA — Newsletter e blog" href="https://kandaia.ao/feed.xml">'
 
@@ -31,6 +39,10 @@ PREVIEW_BASE = "https://bayyurt.github.io/kanda-preview/nl"
 def extract_template_parts(template_path: Path) -> dict[str, str]:
     """Extract shared CSS, SVGs, and inline scripts from an existing Riso edition."""
     text = template_path.read_text(encoding="utf-8")
+    text = re.sub(r'<link rel="stylesheet" href="/assets/edition-shell\.css[^"]*">', "", text)
+    text = re.sub(r'<style id="kanda-edition-shell-css">.*?</style>', "", text, flags=re.S)
+    text = re.sub(r'<script src="/assets/edition-shell\.js[^"]*" defer></script>', "", text)
+    text = re.sub(r'<script id="kanda-edition-shell-js">.*?</script>', "", text, flags=re.S)
 
     style_m = re.search(r"<style>.*?</style>", text, re.S)
     hero_bg_m = re.search(r'(<canvas id="rip".*?)<div class="wrap col">', text, re.S)
@@ -49,6 +61,10 @@ def extract_template_parts(template_path: Path) -> dict[str, str]:
     }
     # The template edition may already carry the inline signup scripts; the builder adds them itself.
     parts["scripts"] = re.sub(r'<script src="/assets/signup-capture\.js\?v=\d+" defer></script>', "", parts["scripts"])
+    parts["scripts"] = parts["scripts"].replace(
+        "KandaAvatar.init({logo:'#logo',column:'.wrap'})",
+        "KandaAvatar.init({logo:'#logo',chips:'header.kanda-site-top',column:'.wrap'})",
+    )
     missing = [k for k, v in parts.items() if not v]
     if missing:
         raise RuntimeError(f"Template extraction failed for {template_path}: missing {missing}")
@@ -264,6 +280,8 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
     )
 
     signup_script = "" if preview else CAPTURE_SCRIPT + '<script src="/assets/signup.js?v=7" defer></script>'
+    shell_css = inline_shell_css_tag() if preview else SHELL_CSS_TAG
+    shell_js = inline_shell_js_tag() if preview else SHELL_JS_TAG
     style_html = parts["style"]
     if ".ba{" not in style_html:
         style_html = style_html.replace(
@@ -272,6 +290,8 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         )
 
     seo = seo_meta(data, lang, canonical, og_image)
+    ambient_html = edition_ambient_html(ed)
+    header_html = edition_header_html("bi", lang, wx_html)
     return (
         f'<!doctype html><html lang="{lang}" data-lang="{lang}"><head><meta charset="utf-8">\n'
         f"{robots_meta}\n"
@@ -289,17 +309,11 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         f'<meta property="og:url" content="{canonical}">'
         f'<meta property="og:image" content="{og_image}">'
         f'<script type="application/ld+json">{seo["jsonld"]}</script>'
-        f'<meta name="theme-color" content="#0078bf">{style_html}</head>'
-        f'<body><a class="skip" href="#main"><span lang="pt">Saltar para o conteúdo</span><span lang="en">Skip to content</span></a>\n'
-        f'<header class="top"><div class="wrap bar"><a class="bt" href="https://kandaia.ao/"><span class="btl">AI NEWSLETTER BY </span>KANDA <b>IA</b></a>'
-        f'<a class="ba" href="https://kandaia.ao/newsletter/"><span lang="pt">Arquivo</span><span lang="en">Archive</span></a>'
-        f'<span class="bd"><span lang="pt">{date_pt}</span><span lang="en">{date_en}</span></span>'
-        f'<span class="lang" role="group" aria-label="Idioma">'
-        f'<button type="button" data-l="pt" aria-pressed="{pt_pressed}">PT</button>'
-        f'<span class="lang-sep" aria-hidden="true">|</span>'
-        f'<button type="button" data-l="en" aria-pressed="{en_pressed}">EN</button></span></div></header>\n'
+        f'<meta name="theme-color" content="#0078bf">{style_html}{shell_css}</head>'
+        f'<body class="kanda-edition"><a class="skip" href="#main"><span lang="pt">Saltar para o conteúdo</span><span lang="en">Skip to content</span></a>\n'
+        f"{ambient_html}\n"
+        f"{header_html}"
         f'{top_link("bi")}\n'
-        f"{wx_html}\n"
         f'<canvas id="ghost" aria-hidden="true"></canvas><main id="main">'
         f'<section class="hero">{parts["hero_bg"]}<div class="wrap col">\n'
         f'<h1>AI Newsletter <span class="by">by Kanda <span class="y">IA</span></span></h1>\n'
@@ -328,7 +342,7 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         f'<p class="small"><a href="/newsletter/">← Arquivo / Archive</a> · AI Newsletter by Kanda IA · '
         f'<span lang="pt">{date_pt}</span><span lang="en">{date_en}</span> · #KandaIA</p>'
         f"</div></footer>\n"
-        f'{parts["scripts"]}{signup_script}</body></html>\n'
+        f'{parts["scripts"]}{signup_script}{shell_js}</body></html>\n'
     )
 
 
