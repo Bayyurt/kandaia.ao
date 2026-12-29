@@ -1,4 +1,3 @@
-
 (function(){
  'use strict';
  const nav = document.querySelector('header.top .nav');
@@ -8,88 +7,80 @@
  links.forEach((a, i) => a.dataset.i = String(i));
  const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
  const COLORS = ['#ff48b0', '#ffe800', '#0078bf'];
+ const litTimers = new Map();
 
- // Create the living mini Kanda three-ink knot inside the nav
- const buddy = document.createElement('span');
- buddy.className = 'nav-buddy';
- buddy.setAttribute('aria-hidden', 'true');
- const logoSvg = document.querySelector('header.top .logo svg');
- buddy.innerHTML = logoSvg ? logoSvg.outerHTML : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffe800"/></svg>';
- nav.appendChild(buddy);
-
- let idx = 0;
- let userHover = false;
- let timer = 0;
-
- function spawnEcho(x, y, c) {
+ function spawnEcho(x, y, color) {
   if (rm) return;
   const e = document.createElement('span');
   e.className = 'nav-echo';
   e.style.left = x + 'px';
   e.style.top = y + 'px';
-  e.style.background = c;
+  e.style.background = color;
   nav.appendChild(e);
-  setTimeout(() => e.remove(), 650);
+  setTimeout(() => e.remove(), 620);
  }
 
- function jumpTo(i, isAuto) {
-  idx = (i + links.length) % links.length;
-  const a = links[idx];
-  const nr = nav.getBoundingClientRect();
-  const ar = a.getBoundingClientRect();
-  const tx = (ar.left - nr.left) + ar.width / 2;
-  const ty = (ar.top - nr.top) - 3;
-
-  // Drop 3 Riso ink echoes from previous position
-  const px = parseFloat(buddy.style.left) || tx;
-  const py = parseFloat(buddy.style.top) || ty;
-  if (isAuto || Math.abs(px - tx) > 8) {
-   [0.25, 0.55, 0.8].forEach((t, k) => {
-    setTimeout(() => spawnEcho(px + (tx - px) * t, py + (ty - py) * t - Math.sin(t * Math.PI) * 14, COLORS[k]), k * 65);
-   });
+ function lightLink(a, duration) {
+  const wasLit = a.classList.contains('is-lit');
+  a.classList.add('is-lit');
+  if (!wasLit) {
+   const nr = nav.getBoundingClientRect();
+   const ar = a.getBoundingClientRect();
+   const cx = (ar.left - nr.left) + ar.width / 2;
+   const cy = (ar.top - nr.top) + ar.height / 2;
+   spawnEcho(cx, cy, COLORS[Number(a.dataset.i || 0) % COLORS.length]);
   }
-
-  buddy.style.left = tx + 'px';
-  buddy.style.top = ty + 'px';
-  buddy.classList.remove('hop');
-  void buddy.offsetWidth;
-  buddy.classList.add('hop');
-
-  links.forEach((l, k) => l.classList.toggle('is-lit', k === idx));
+  clearTimeout(litTimers.get(a));
+  if (duration) {
+   litTimers.set(a, setTimeout(() => a.classList.remove('is-lit'), duration));
+  }
  }
 
- function schedule() {
-  clearTimeout(timer);
-  if (rm) return;
-  timer = setTimeout(() => {
-   if (!userHover && !document.hidden) jumpTo(idx + 1, true);
-   schedule();
-  }, 2100);
- }
-
- links.forEach((a, i) => {
-  a.addEventListener('pointerenter', () => { userHover = true; jumpTo(i, false); });
-  a.addEventListener('focus', () => { userHover = true; jumpTo(i, false); });
-  a.addEventListener('pointerleave', () => { userHover = false; });
-  a.addEventListener('blur', () => { userHover = false; });
+ // Hover / focus pops the link cleanly
+ links.forEach(a => {
+  a.addEventListener('pointerenter', () => { clearTimeout(litTimers.get(a)); a.classList.add('is-lit'); });
+  a.addEventListener('focus', () => { clearTimeout(litTimers.get(a)); a.classList.add('is-lit'); });
+  a.addEventListener('pointerleave', () => a.classList.remove('is-lit'));
+  a.addEventListener('blur', () => a.classList.remove('is-lit'));
  });
 
- // Also react if the visitor drags the BIG floating Kanda avatar over a nav button!
- const bigAv = document.getElementById('logo');
- if (bigAv) {
-  document.addEventListener('pointermove', () => {
-   if (!bigAv.classList.contains('free')) return;
-   const br = bigAv.getBoundingClientRect();
-   const cx = br.left + br.width / 2, cy = br.top + br.height / 2;
-   links.forEach((a, i) => {
-    const ar = a.getBoundingClientRect();
-    if (cx > ar.left - 16 && cx < ar.right + 16 && cy > ar.top - 24 && cy < ar.bottom + 24) {
-     jumpTo(i, false);
+ // Watch the EXISTING floating Kanda avatar (#logo) — whenever it passes over
+ // or visits a nav link (on its own or when dragged), that link reacts!
+ let lastHit = -1;
+ function checkAvatarProximity() {
+  const av = document.getElementById('logo');
+  if (av && av.style.position === 'fixed') {
+   const br = av.getBoundingClientRect();
+   const cx = br.left + br.width / 2;
+   const cy = br.top + br.height / 2;
+   let hitIdx = -1;
+   for (let i = 0; i < links.length; i++) {
+    const ar = links[i].getBoundingClientRect();
+    if (cx > ar.left - 22 && cx < ar.right + 22 && cy > ar.top - 30 && cy < ar.bottom + 30) {
+     hitIdx = i;
+     break;
     }
-   });
-  }, {passive: true});
+   }
+   if (hitIdx >= 0) {
+    if (hitIdx !== lastHit) lightLink(links[hitIdx], 900);
+    else {
+     clearTimeout(litTimers.get(links[hitIdx]));
+     litTimers.set(links[hitIdx], setTimeout(() => links[hitIdx].classList.remove('is-lit'), 900));
+    }
+   }
+   lastHit = hitIdx;
+  }
+  if (!rm) requestAnimationFrame(checkAvatarProximity);
  }
+ if (!rm) requestAnimationFrame(checkAvatarProximity);
 
- addEventListener('resize', () => jumpTo(idx, false));
- requestAnimationFrame(() => { jumpTo(0, false); schedule(); });
+ // Export a lightweight helper so kanda-avatar.js can occasionally aim for a nav link
+ window.KandaNavTarget = {
+  pick() {
+   const a = links[Math.floor(Math.random() * links.length)];
+   const r = a.getBoundingClientRect();
+   if (!r.width || r.bottom < 0 || r.top > innerHeight) return null;
+   return { el: a, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+  }
+ };
 })();
