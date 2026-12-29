@@ -1,0 +1,31 @@
+# Kanda IA
+
+> Kanda IA é uma comunidade de IA em Angola. Ajuda pessoas a aprender, experimentar e partilhar inteligência artificial. O site está em português e inglês.
+
+Kanda IA (kandaia.ao) publica a AI Newsletter by Kanda IA às segundas, quartas e sextas, com notícias de IA de Angola, de África e do mundo e ligações para as fontes originais. Também publica artigos no blog e guias curtos.
+
+## Secções
+
+- [Início](https://kandaia.ao/): página principal da comunidade
+- [Aprender](https://kandaia.ao/aprender/): guias curtos para o dia a dia, estudo e trabalho
+- [Experimentar](https://kandaia.ao/experimentar/): exercício para montar um pedido a uma ferramenta de IA
+- [Comunidade](https://kandaia.ao/comunidade/): comunidade, sessões e contacto
+- [Soluções para negócios](https://kandaia.ao/solucoes/): pedidos de empresas
+
+## Newsletter
+
+- [Arquivo da AI Newsletter by Kanda IA](https://kandaia.ao/newsletter/): todas as edições, em português e inglês
+- [Feed RSS](https://kandaia.ao/feed.xml): edições da newsletter e artigos do blog
+
+## Blog
+
+- [Blog Kanda IA](https://kandaia.ao/blog/): artigos e notícias
+
+## Subscrever
+
+A newsletter é grátis e chega por email. Para subscrever, usa o formulário "Recebe a newsletter por email" em https://kandaia.ao/#subscrever, no arquivo https://kandaia.ao/newsletter/ ou no fim de cada edição. Só é preciso o email.
+
+## Contacto
+
+- Email: info@kandaia.ao
+- Instagram: https://www.instagram.com/kandaia.ao/
