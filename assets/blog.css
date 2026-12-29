@@ -25,7 +25,7 @@
 .blog-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-family:var(--mono);font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em}
 .blog-tag{display:inline-flex;align-items:center;padding:3px 9px;border:1.5px solid #0b2a66;background:#ffe800;color:#0b2a66}
 .blog-tag.news{background:var(--blood);color:#fff;border-color:#0b2a66}
-.blog-tag.event{background:#ff48b0;color:#fff;border-color:#0b2a66}
+.blog-tag.event{background:#ff48b0;color:#12204a;border-color:#0b2a66}
 .blog-date{color:var(--muted)}
 .blog-card h3{margin:0;font-size:clamp(1.15rem,2vw,1.38rem);line-height:1.18;letter-spacing:-.015em;color:var(--text)}
 .blog-card p{margin:0;font-size:.95rem;line-height:1.5;color:var(--muted);flex:1}

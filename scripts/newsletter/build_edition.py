@@ -13,6 +13,14 @@ import shutil
 import urllib.parse
 from pathlib import Path
 
+import sys
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+from edition_signup import CAPTURE_SCRIPT, signup_block, top_link  # noqa: E402
+
+FEED_LINK = '<link rel="alternate" type="application/rss+xml" title="Kanda IA — Newsletter e blog" href="https://kandaia.ao/feed.xml">'
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEMPLATE = REPO_ROOT / "newsletter" / "2026-12-18" / "index.html"
 DEFAULT_STILL = REPO_ROOT / "newsletter" / "2026-12-18" / "kanda-still.png"
@@ -39,6 +47,8 @@ def extract_template_parts(template_path: Path) -> dict[str, str]:
         "sources_svg": sources_svg_m.group(1) if sources_svg_m else "",
         "scripts": scripts_m.group(1) if scripts_m else "",
     }
+    # The template edition may already carry the inline signup scripts; the builder adds them itself.
+    parts["scripts"] = re.sub(r'<script src="/assets/signup-capture\.js\?v=\d+" defer></script>', "", parts["scripts"])
     missing = [k for k, v in parts.items() if not v]
     if missing:
         raise RuntimeError(f"Template extraction failed for {template_path}: missing {missing}")
@@ -175,7 +185,7 @@ def seo_description(summary: str, limit: int = 160) -> str:
 
 
 def seo_meta(data: dict, lang: str, canonical: str, og_image: str) -> dict[str, str]:
-    """Lead-story title, summary description and Article JSON-LD for one edition page."""
+    """Lead-story title, summary description and NewsArticle JSON-LD for one edition page."""
     stories = data.get("stories") or []
     lead = str(stories[0]["title_pt" if lang == "pt" else "title_en"]).strip() if stories else ""
     lead = re.sub(r"\s+", " ", lead)
@@ -183,7 +193,7 @@ def seo_meta(data: dict, lang: str, canonical: str, og_image: str) -> dict[str, 
     title = f"{lead} · {seo_date_label(data['date'], lang)} · Kanda IA" if lead else f"AI Newsletter by Kanda IA · {data['title_date']}"
     ld = {
         "@context": "https://schema.org",
-        "@type": "Article",
+        "@type": "NewsArticle",
         "headline": lead or title,
         "description": desc,
         "inLanguage": "pt-PT" if lang == "pt" else "en",
@@ -253,7 +263,7 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         for s in stories
     )
 
-    signup_script = "" if preview else '<script src="/assets/signup.js?v=7" defer></script>'
+    signup_script = "" if preview else CAPTURE_SCRIPT + '<script src="/assets/signup.js?v=7" defer></script>'
     style_html = parts["style"]
     if ".ba{" not in style_html:
         style_html = style_html.replace(
@@ -269,6 +279,7 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         f'<link rel="alternate" hreflang="pt" href="{pt_url}">\n'
         f'<link rel="alternate" hreflang="en" href="{en_url}">\n'
         f'<link rel="alternate" hreflang="x-default" href="{pt_url}">'
+        f"{FEED_LINK}"
         f'<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"<title>{seo['title']}</title>"
         f'<meta name="description" content="{seo['description']}">'
@@ -287,6 +298,7 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         f'<button type="button" data-l="pt" aria-pressed="{pt_pressed}">PT</button>'
         f'<span class="lang-sep" aria-hidden="true">|</span>'
         f'<button type="button" data-l="en" aria-pressed="{en_pressed}">EN</button></span></div></header>\n'
+        f'{top_link("bi")}\n'
         f"{wx_html}\n"
         f'<canvas id="ghost" aria-hidden="true"></canvas><main id="main">'
         f'<section class="hero">{parts["hero_bg"]}<div class="wrap col">\n'
@@ -310,6 +322,7 @@ def render_web_page(data: dict, parts: dict[str, str], json_dir: Path, lang: str
         f"{cards_html}</section>"
         f'<section id="sources" class="sec"><h2 class="sh">{parts["sources_svg"]}<span><span lang="pt">Fontes</span><span lang="en">Sources</span></span><small>{count}</small></h2>'
         f'<ol class="sources">{sources_html}</ol></section></div></main>\n'
+        f'{signup_block(("/newsletter/" + date + "/en/") if lang == "en" else ("/newsletter/" + date + "/"), "bi", preview)}\n'
         f'<footer class="foot"><div class="wrap col">'
         f'<p class="motto"><span lang="pt">Aprender, experimentar e partilhar.</span><span lang="en">Learn, experiment and share.</span></p>'
         f'<p class="small"><a href="/newsletter/">← Arquivo / Archive</a> · AI Newsletter by Kanda IA · '

@@ -56,7 +56,7 @@ def build_archive_card(data: dict) -> str:
 
     return (
         f'<article class="card"><a class="nl-thumb" href="/newsletter/{date}/" '
-        f'data-en-href="/newsletter/{date}/en/" aria-label="AI Newsletter by Kanda IA · {title_date}">'
+        f'data-en-href="/newsletter/{date}/en/">'
         f'<img src="/newsletter/{date}/cover.webp" alt="AI Newsletter by Kanda IA · {title_date}" '
         f'loading="eager" decoding="async"></a><div class="nl-copy"><div class="label-row">'
         f'<span class="num">ED. {ed}</span><time datetime="{date}">{date}</time></div>'
@@ -121,7 +121,7 @@ def update_homepage(data: dict, dry_run: bool) -> bool:
 
     aside_html = (
         '<aside class="holo featured hero-nl" id="ultima-edicao" aria-labelledby="home-latest-nl">\n'
-        f'      <a class="nl-feature-media" href="/newsletter/{date}/" data-en-href="/newsletter/{date}/en/" aria-label="AI Newsletter by Kanda IA · {title_date}">\n'
+        f'      <a class="nl-feature-media" href="/newsletter/{date}/" data-en-href="/newsletter/{date}/en/">\n'
         f'        <img src="/newsletter/{date}/cover.webp" width="{cover_w}" height="{cover_h}" loading="eager" decoding="async" alt="AI Newsletter by Kanda IA · {title_date}">\n'
         f'        <span class="nl-feature-badge"><span class="pt">Ed. {esc(ed)} · {esc(pt_badge_date)}</span><span class="en">Ed. {esc(ed)} · {esc(en_badge_date)}</span></span>\n'
         '      </a>\n'
@@ -206,6 +206,24 @@ def update_sitemap(data: dict, dry_run: bool) -> bool:
     return True
 
 
+
+def update_feed(dry_run: bool) -> bool:
+    """Regenerate feed.xml from the published newsletter editions and blog posts."""
+    import sys
+    scripts_dir = REPO_ROOT / "scripts"
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    import build_feed
+    path = REPO_ROOT / "feed.xml"
+    new_text = build_feed.build()
+    old_text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if new_text == old_text:
+        return False
+    if not dry_run:
+        path.write_text(new_text, encoding="utf-8")
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Promote an edition.json to live kandaia.ao.")
     parser.add_argument("edition_json", type=Path, help="Path to edition.json")
@@ -232,6 +250,7 @@ def main() -> int:
         "index.html": update_homepage(data, args.dry_run),
         "ig/index.html": update_ig_page(data, args.dry_run),
         "sitemap.xml": update_sitemap(data, args.dry_run),
+        "feed.xml": update_feed(args.dry_run),
     }
     for name, did_change in changed.items():
         status = "would update" if args.dry_run else "updated"

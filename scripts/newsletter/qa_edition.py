@@ -82,7 +82,7 @@ def check_edition(edition_dir: Path, preview: bool) -> list[str]:
                 if not href.startswith("https://"):
                     errors.append(f"{page_rel}: source link must start with https:// ({href})")
 
-    # seo checks: lead-story title, meta description and Article JSON-LD
+    # seo checks: lead-story title, meta description and NewsArticle JSON-LD
     for page_rel in ("index.html", "en/index.html"):
         html_text = (edition_dir / page_rel).read_text(encoding="utf-8")
         head = html_text[: html_text.find("</head>")]
@@ -97,12 +97,22 @@ def check_edition(edition_dir: Path, preview: bool) -> list[str]:
         else:
             try:
                 ld = json.loads(ld_m.group(1).replace("<\\/", "</"))
-                if ld.get("@type") != "Article":
-                    errors.append(f"{page_rel}: JSON-LD @type must be Article")
+                if ld.get("@type") not in ("NewsArticle", "Article"):
+                    errors.append(f"{page_rel}: JSON-LD @type must be NewsArticle")
             except json.JSONDecodeError as exc:
                 errors.append(f"{page_rel}: invalid JSON-LD ({exc})")
         if 'rel="canonical"' not in head:
             errors.append(f"{page_rel}: missing canonical link")
+
+    # inline signup block: every edition page needs a permanent form, not only the pop-up
+    for page_rel in ("index.html", "en/index.html"):
+        html_text = (edition_dir / page_rel).read_text(encoding="utf-8")
+        if 'id="subscrever"' not in html_text or "data-kanda-inline-signup" not in html_text:
+            errors.append(f"{page_rel}: missing inline signup block (#subscrever)")
+        elif 'method="post"' not in html_text:
+            errors.append(f"{page_rel}: signup form must use method=post")
+        if not preview and "/assets/signup-capture.js" not in html_text:
+            errors.append(f"{page_rel}: live edition must load /assets/signup-capture.js")
 
     edition_json_path = edition_dir / "edition.json"
     if edition_json_path.is_file():

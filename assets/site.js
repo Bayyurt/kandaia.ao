@@ -63,30 +63,6 @@ if(topWrap&&!document.querySelector('.k-chrome')){
 }
 let saved=null;try{saved=localStorage.getItem('kanda-lang');}catch(_){}
 setLanguage(saved==='en'?'en':'pt-AO');
-document.querySelectorAll('form[data-kanda-inline-signup]').forEach(f=>{
- const emailInp=f.querySelector('input[type=email]'),msg=f.querySelector('.nl-msg'),done=f.parentElement&&f.parentElement.querySelector('.nl-done'),btn=f.querySelector('button[type=submit]');
- if(!emailInp||!msg||!btn)return;
- const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
- const T={bad:['Escreve um email válido.','Enter a valid email.'],wait:['A enviar…','Sending…'],err:['Não deu para enviar. Tenta outra vez.','Could not send. Try again.']};
- function syncMsg(){if(msg.dataset.k&&T[msg.dataset.k])msg.textContent=T[msg.dataset.k][english()?1:0];}
- function say(k){msg.dataset.k=k||'';msg.textContent=k&&T[k]?T[k][english()?1:0]:'';}
- function syncPh(){emailInp.placeholder=english()?'name@email.com':'nome@email.com';}
- syncPh();
- new MutationObserver(()=>{syncPh();syncMsg();}).observe(root,{attributes:true,attributeFilter:['lang']});
- f.addEventListener('submit',e=>{
-  e.preventDefault();
-  const email=(emailInp.value||'').trim(),hp=(f.querySelector('[name=_honey]')||{}).value||'';
-  if(!EMAIL.test(email)){emailInp.setAttribute('aria-invalid','true');say('bad');emailInp.focus();return;}
-  emailInp.setAttribute('aria-invalid','false');
-  if(hp){f.hidden=true;if(done)done.hidden=false;return;}
-  if(!window.KandaCapture||typeof window.KandaCapture.send!=='function'){say('err');return;}
-  btn.disabled=true;say('wait');
-  window.KandaCapture.send({nome:'',email:email,pagina:location.pathname,origem:f.dataset.origem||'inline'}).then(()=>{
-   try{localStorage.setItem('kanda-pop-done','1');}catch(_){}
-   f.hidden=true;if(done)done.hidden=false;
-  },()=>{btn.disabled=false;say('err');});
- });
-});
 })();
 
 /* Luanda weather strip — ambient, fail silent */

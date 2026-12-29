@@ -31,7 +31,7 @@ class Signup(unittest.TestCase):
                 self.assertNotIn('formsubmit', p.read_text().lower())
     def test_every_page_loads_popup(self):
         for p in ROOT.rglob('index.html'):
-            if 'brief' in p.parts or p.parent.name == 'ig': continue
+            if 'brief' in p.parts or p.parent.name == 'ig' or 'subscricao' in p.parts: continue  # result pages after a no-JS signup
             with self.subTest(p=str(p)):
                 self.assertIn('/assets/signup.js?v=7', p.read_text())
 
