@@ -687,7 +687,9 @@ header.top .lang button[aria-pressed=true]{
   padding:2px 0 4px;
  }
  header.top .nav::-webkit-scrollbar{display:none}
- header.top .nav a{flex:0 0 auto!important;padding:6px 8px 5px!important;font-size:12px!important;min-height:28px!important;box-shadow:2px 2px 0 var(--yel)!important}
+ header.top .nav{gap:5px!important;justify-content:space-between!important}
+ header.top .nav a::before{display:none!important}
+ header.top .nav a{flex:0 0 auto!important;padding:6px 7px 5px!important;font-size:11.5px!important;min-height:28px!important;box-shadow:2px 2px 0 var(--yel)!important}
  header.top .nav a:nth-child(1){box-shadow:2px 2px 0 var(--pink)!important}
  header.top .nav a:nth-child(2){box-shadow:2px 2px 0 var(--blue)!important}
  header.top .nav a:nth-child(3){box-shadow:2px 2px 0 var(--yel)!important}
