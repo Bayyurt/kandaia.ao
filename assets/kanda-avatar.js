@@ -71,7 +71,8 @@ const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
 const stop=(goHome)=>{cancelAnimationFrame(anim);const P=document.getElementById('kportal');if(P)P.style.display='none';hit.style.opacity='';anim=0;busy=false;mode='idle';SVG.style.transform='';SVG.style.transition='';V={x:0,y:0};lay();if(goHome)home()};
 const finishHome=()=>{home();hit.style.transition='opacity .25s';hit.style.opacity='.0';requestAnimationFrame(()=>{hit.style.opacity='';setTimeout(()=>{hit.style.transition=''},300)});stop(false);sched()};
 // target spots: prefer side gutters (outside the reading column) so it never parks over text
-const spot=(w)=>{const c=document.querySelector(CFG.column||'main,.wrap,article'),cw=c?c.getBoundingClientRect():null,iw=innerWidth,ih=innerHeight;
+const spot=(w)=>{if(window.KandaNavTarget&&Math.random()<.4){const t=window.KandaNavTarget.pick();if(t)return{x:Math.max(8,Math.min(innerWidth-w-8,t.cx-w/2)),y:Math.max(2,Math.min(innerHeight-w-8,t.cy-w/2))}}
+ const c=document.querySelector(CFG.column||'main,.wrap,article'),cw=c?c.getBoundingClientRect():null,iw=innerWidth,ih=innerHeight;
  if(cw&&cw.left>w+16&&Math.random()<.75){const left=Math.random()<.5;return{x:left?rnd(8,cw.left-w-8):rnd(cw.right+8,iw-w-8),y:rnd(60,ih-w-20)}}
  return{x:rnd(8,iw-w-8),y:rnd(60,ih-w-20)}};
 const fly=(P,dur,onStep,done,fps)=>{const t0=now();let lt=0;const step=t=>{anim=requestAnimationFrame(step);if(t-lt<fps)return;lt=t;const u=Math.min(1,(t-t0)/dur),p=along(P,ease(u));moveTo(p.x,p.y);onStep&&onStep(p,u,t);if(u>=1){cancelAnimationFrame(anim);anim=0;done()}};anim=requestAnimationFrame(step)};
