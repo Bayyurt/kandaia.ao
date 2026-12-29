@@ -1,0 +1,127 @@
+
+/* Living Avatar-Driven Nav — zero generic boxes, pure Kanda IA */
+body[data-section="home"] .k-chrome{display:none!important}
+
+@media(min-width:761px){
+ header.top .bar{
+  display:grid!important;
+  grid-template-columns:1fr auto 1fr!important;
+  align-items:center!important;
+  gap:16px!important;
+  min-height:66px!important;
+ }
+ header.top .logo{justify-self:start!important;margin:0!important}
+ header.top .nav{justify-self:center!important;justify-content:center!important;margin:0!important;flex-wrap:nowrap!important}
+ header.top .lang{justify-self:end!important;margin:0!important}
+}
+
+header.top .nav{
+ position:relative!important;
+ display:flex!important;
+ align-items:center!important;
+ gap:22px!important;
+ padding:10px 6px!important;
+ background:transparent!important;
+ border:0!important;
+ overflow:visible!important;
+}
+header.top .nav a::before,header.top .nav a::after{display:none!important;content:none!important}
+header.top .nav a{
+ position:relative!important;
+ z-index:2!important;
+ font:800 16px/1 var(--cond)!important;
+ letter-spacing:.06em!important;
+ text-transform:uppercase!important;
+ padding:8px 12px 7px!important;
+ min-height:0!important;
+ border:0!important;
+ background:transparent!important;
+ color:rgba(255,250,240,.72)!important;
+ box-shadow:none!important;
+ transform:translateY(0) rotate(0deg)!important;
+ transition:color .18s ease,transform .28s cubic-bezier(.22,1.6,.36,1),background .18s ease,box-shadow .2s ease!important;
+ white-space:nowrap;
+}
+/* Active / bonked state triggered by the living knot! */
+header.top .nav a.is-lit{
+ color:var(--lit-fg,#12204a)!important;
+ background:var(--lit-bg,#ffe800)!important;
+ box-shadow:4px 4px 0 var(--lit-sh,#ff48b0)!important;
+ transform:translateY(-3px) rotate(var(--lit-rot,-2deg))!important;
+}
+header.top .nav a[data-i="0"]{--lit-bg:#ff48b0;--lit-fg:#fffaf0;--lit-sh:#ffe800;--lit-rot:-2.2deg}
+header.top .nav a[data-i="1"]{--lit-bg:#ffe800;--lit-fg:#12204a;--lit-sh:#0078bf;--lit-rot:1.8deg}
+header.top .nav a[data-i="2"]{--lit-bg:#0078bf;--lit-fg:#fffaf0;--lit-sh:#ffe800;--lit-rot:-1.5deg}
+header.top .nav a[data-i="3"]{--lit-bg:#ffe800;--lit-fg:#12204a;--lit-sh:#ff48b0;--lit-rot:2deg}
+header.top .nav a[data-i="4"]{--lit-bg:#f4eedf;--lit-fg:#12204a;--lit-sh:#ff48b0;--lit-rot:-1.8deg}
+
+/* The tiny living Kanda knot buddy hopping inside the nav! */
+
+/* Ensure idle items stay clean dark/white — only the knot-lit item explodes in Riso color! */
+header.top .nav a:nth-child(n){
+ background:transparent!important;
+ color:rgba(255,250,240,.78)!important;
+ box-shadow:none!important;
+ border:0!important;
+ transform:translateY(0) rotate(0deg)!important;
+}
+header.top .nav a:nth-child(n).is-lit{
+ color:var(--lit-fg,#12204a)!important;
+ background:var(--lit-bg,#ffe800)!important;
+ box-shadow:4px 4px 0 var(--lit-sh,#ff48b0)!important;
+ transform:translateY(-3px) rotate(var(--lit-rot,-2deg))!important;
+}
+header.top .nav a:nth-child(n):hover{
+ color:var(--lit-fg,#12204a)!important;
+ background:var(--lit-bg,#ffe800)!important;
+ box-shadow:4px 4px 0 var(--lit-sh,#ff48b0)!important;
+ transform:translateY(-3px) rotate(var(--lit-rot,-2deg))!important;
+}
+.nav-buddy{transition:left .48s cubic-bezier(.34,1.45,.64,1),top .48s cubic-bezier(.34,1.9,.64,1);top:4px!important}
+
+.nav-buddy{
+ position:absolute;
+ z-index:4;
+ width:24px;
+ height:24px;
+ pointer-events:none;
+ transform:translate(-50%,-50%);
+ transition:left .48s cubic-bezier(.34,1.45,.64,1),top .48s cubic-bezier(.34,1.9,.64,1);
+ filter:drop-shadow(0 2px 0 rgba(9,18,46,.85));
+}
+.nav-buddy svg{width:100%;height:100%;display:block;animation:buddySpin 6s linear infinite}
+.nav-buddy.hop svg{animation:buddyBoing .42s cubic-bezier(.22,1.6,.36,1)!important}
+@keyframes buddySpin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+@keyframes buddyBoing{0%{transform:scale(1) rotate(0deg)}45%{transform:scale(1.42) rotate(120deg)}100%{transform:scale(1) rotate(240deg)}}
+
+/* Fading Riso ink echo dots left behind the buddy's path */
+.nav-echo{
+ position:absolute;
+ z-index:1;
+ width:10px;height:10px;
+ border-radius:50%;
+ pointer-events:none;
+ transform:translate(-50%,-50%);
+ opacity:.8;
+ animation:echoFade .62s ease-out forwards;
+}
+@keyframes echoFade{to{opacity:0;transform:translate(-50%,-50%) scale(2.2)}}
+
+@media(max-width:760px){
+ header.top .nav{
+  width:100%!important;
+  justify-content:space-between!important;
+  gap:2px!important;
+  padding:8px 0 6px!important;
+ }
+ header.top .nav a{
+  font-size:12px!important;
+  padding:6px 5px 5px!important;
+  letter-spacing:.03em!important;
+ }
+ .nav-buddy{width:18px;height:18px}
+}
+@media(prefers-reduced-motion:reduce){
+ .nav-buddy,.nav-buddy svg,.nav-echo{animation:none!important;transition:none!important}
+ header.top .nav a{transition:none!important}
+}
