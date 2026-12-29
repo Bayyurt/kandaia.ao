@@ -61,6 +61,20 @@ if(topWrap&&!document.querySelector('.k-chrome')){
  c.innerHTML='<span><span class="pt">KANDA IA — '+pair[0]+'</span><span class="en">KANDA IA — '+pair[1]+'</span></span><span class="k-live">● ONLINE</span>';
  topWrap.appendChild(c);
 }
+if(!document.querySelector('.riso-ambient')){
+ const ra=document.createElement('div');ra.className='riso-ambient';ra.setAttribute('aria-hidden','true');
+ ra.innerHTML='<span class="riso-blob riso-blob-l"></span><span class="riso-blob riso-blob-r"></span><span class="riso-ring"></span><span class="riso-ghost">IA</span><span class="riso-crop rc-tl"></span><span class="riso-crop rc-tr"></span><span class="riso-crop rc-bl"></span><span class="riso-crop rc-br"></span><div class="riso-rail riso-rail-l"><div class="riso-swatches"><i></i><i></i><i></i><i></i></div><span class="riso-vtext">LUANDA · #KANDAIA</span></div><div class="riso-rail riso-rail-r"><span class="riso-vtext">KANDA IA · RISO PRINT</span><div class="riso-ticks"></div></div>';
+ const hdrEl=document.querySelector('header.top');
+ document.body.insertBefore(ra,hdrEl||document.body.firstChild);
+}
+const syncRisoTop=()=>{
+ const h=document.querySelector('header.top');
+ root.style.setProperty('--riso-top',(h?Math.round(h.getBoundingClientRect().height):0)+'px');
+};
+syncRisoTop();
+addEventListener('resize',syncRisoTop,{passive:true});
+const hdrForRiso=document.querySelector('header.top');
+if(hdrForRiso&&window.ResizeObserver){new ResizeObserver(syncRisoTop).observe(hdrForRiso);}
 let saved=null;try{saved=localStorage.getItem('kanda-lang');}catch(_){}
 setLanguage(saved==='en'?'en':'pt-AO');
 })();

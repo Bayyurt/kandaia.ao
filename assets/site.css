@@ -798,6 +798,8 @@ html,body{
  background-size:18px 18px,90px 90px,90px 90px!important;
  background-attachment:scroll!important;
 }
+body{min-height:100vh;display:flex;flex-direction:column}
+main{flex:1 0 auto}
 .hero-home{
  position:relative;
  overflow:hidden;
@@ -807,7 +809,7 @@ html,body{
 @media(min-width:1100px){
  .hero-home .wrap{max-width:1200px!important;gap:48px!important}
 }
-.riso-ambient{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+.riso-ambient{position:fixed;top:var(--riso-top,67px);left:0;right:0;bottom:0;pointer-events:none;z-index:1;overflow:hidden}
 .riso-blob{position:absolute;border-radius:50%;opacity:.85}
 .riso-blob-l{
  width:320px;height:320px;left:-110px;bottom:-120px;
