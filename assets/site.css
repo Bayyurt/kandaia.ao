@@ -673,9 +673,11 @@ header.top .lang button[aria-pressed=true]{
  margin-bottom:10px;
 }
 
+/* Hide redundant "KANDA IA — INÍCIO" bar on homepage (desktop & mobile) */
+body[data-section="home"] .k-chrome{display:none!important}
+
 @media(max-width:760px){
- body[data-section="home"] .wx-strip,
- body[data-section="home"] .k-chrome{display:none!important}
+ body[data-section="home"] .wx-strip{display:none!important}
  body[data-section="home"] header.top .bar{padding:6px 0 8px;min-height:44px;gap:6px 8px}
  header.top .nav{
   flex-wrap:nowrap!important;
