@@ -121,8 +121,20 @@ home();let sy=scrollY,st=0;addEventListener('scroll',()=>{if(rm||!CFG.scrollTrai
  for(let i=1;i<=n;i++)gs.push({x:b.left,y:b.top+sg*i*(6+v*14),s:b.width,t:t-i*40});if(gs.length>GMAX*2)gs.splice(0,gs.length-GMAX*2);if(!graf){if(!gW)gsize();gc.style.display='block';graf=requestAnimationFrame(gloop)}},{passive:true});
 let q=null;try{q=new URLSearchParams(location.search).get('avatar')}catch(_){}
 if(q=='off')off=true;else if(q=='wander'||q=='crazy'||q=='spin'||q=='portal')setTimeout(()=>play(q),CFG.testDelay||700);
-sched(CFG.firstDelay);
-return{play,stop:()=>{stop(true);sched()},pause:ms=>{pauseUntil=now()+(ms||CFG.pauseAfterDrag)},disable:()=>{off=true;stop(true);clearTimeout(timer)},enable:()=>{off=false;sched()},get mode(){return mode},config:CFG};
+// ---- global nav interaction: single existing avatar randomly visits & lights nav links ----
+const navEl=document.querySelector('header.top .nav'),navLinks=navEl?[...navEl.querySelectorAll('a')]:[];
+const ECOLORS=['#ff48b0','#ffe800','#0078bf'],litTimers=new Map();
+let lastNavHit=-1,navTimer=0;
+window.KandaNavTarget={pick(){if(!navLinks.length)return null;const a=navLinks[(Math.random()*navLinks.length)|0],r=a.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>innerHeight)return null;return{el:a,cx:r.left+r.width/2,cy:r.top+r.height/2}}};
+const navEcho=(a,i)=>{if(rm||!navEl)return;const nr=navEl.getBoundingClientRect(),ar=a.getBoundingClientRect(),e=document.createElement('span');e.className='nav-echo';e.style.left=((ar.left-nr.left)+ar.width/2)+'px';e.style.top=((ar.top-nr.top)+ar.height/2)+'px';e.style.background=ECOLORS[i%3];navEl.appendChild(e);setTimeout(()=>e.remove(),620)};
+const lightNav=(a,i,ms)=>{const was=a.classList.contains('is-lit');a.classList.add('is-lit');if(!was)navEcho(a,i);clearTimeout(litTimers.get(a));if(ms)litTimers.set(a,setTimeout(()=>a.classList.remove('is-lit'),ms))};
+navLinks.forEach(a=>{a.addEventListener('pointerenter',()=>{clearTimeout(litTimers.get(a));a.classList.add('is-lit')});a.addEventListener('focus',()=>{clearTimeout(litTimers.get(a));a.classList.add('is-lit')});a.addEventListener('pointerleave',()=>a.classList.remove('is-lit'));a.addEventListener('blur',()=>a.classList.remove('is-lit'))});
+const checkNavHit=()=>{if(navLinks.length&&hit.style.position==='fixed'){const br=hit.getBoundingClientRect(),cx=br.left+br.width/2,cy=br.top+br.height/2;let h=-1;for(let i=0;i<navLinks.length;i++){const ar=navLinks[i].getBoundingClientRect();if(cx>ar.left-20&&cx<ar.right+20&&cy>ar.top-28&&cy<ar.bottom+28){h=i;break}}if(h>=0){lightNav(navLinks[h],h,950)}lastNavHit=h}if(!rm)requestAnimationFrame(checkNavHit)};
+if(!rm&&navLinks.length)requestAnimationFrame(checkNavHit);
+function visitNav(){if(rm||off||busy||drag||document.hidden||!navLinks.length)return false;const t=window.KandaNavTarget.pick();if(!t)return false;busy=true;mode='nav';const a=pos(),w=a.w,h=homeRect(),tx=Math.max(8,Math.min(innerWidth-w-8,t.cx-w/2)),ty=Math.max(2,Math.min(innerHeight-w-8,t.cy-w/2));const m1={x:(a.x+tx)/2+rnd(-40,40),y:Math.min(a.y,ty)+rnd(16,58)};fly([a,m1,{x:tx,y:ty}],PH?780:920,()=>{ghost()},()=>{const i=navLinks.indexOf(t.el);if(i>=0)lightNav(t.el,i,1150);SVG.style.transition='transform .28s ease-out';SVG.style.transform='scale(1.14) rotate('+rnd(-14,14).toFixed(0)+'deg)';setTimeout(()=>{SVG.style.transform='';setTimeout(()=>{SVG.style.transition='';const p=pos();fly([p,{x:Math.max(0,h.left),y:Math.min(innerHeight-w,Math.max(0,h.top))}],PH?680:820,()=>{ghost()},finishHome,PH?33:16)},140)},rnd(450,900))},PH?33:16);return true}
+function schedNav(){clearTimeout(navTimer);if(rm||off||!navLinks.length)return;navTimer=setTimeout(()=>{if(!document.hidden&&now()>=pauseUntil&&!drag&&!busy)visitNav();schedNav()},rnd(5500,17500))}
+sched(CFG.firstDelay);schedNav();
+return{play,visitNav,stop:()=>{stop(true);sched();schedNav()},pause:ms=>{pauseUntil=now()+(ms||CFG.pauseAfterDrag)},disable:()=>{off=true;stop(true);clearTimeout(timer);clearTimeout(navTimer)},enable:()=>{off=false;sched();schedNav()},get mode(){return mode},config:CFG};
 }
 window.KandaAvatar={api:null,init(o){const a=init(o);this.api=a;return a},play(m){return this.api?this.api.play(m):false},stop(){this.api&&this.api.stop()},disable(){this.api&&this.api.disable()},enable(){this.api&&this.api.enable()}};
 })();
