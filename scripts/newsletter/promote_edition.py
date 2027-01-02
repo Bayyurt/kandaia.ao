@@ -89,7 +89,9 @@ def update_homepage(data: dict, dry_run: bool) -> bool:
     date = data["date"]
     ed = str(data["edition"])
     title_date = esc(data["title_date"])
-    pt_badge_date, en_badge_date = short_pt_en_dates(date)
+    yyyy, mm, dd = date.split("-")
+    cartaz_pt = f"{int(dd):02d} {MONTH_PT[mm].upper()}"
+    cartaz_en = f"{int(dd):02d} {MONTH_EN[mm].upper()}"
     stories = data["stories"]
     archive_count = sum(1 for d in (REPO_ROOT / "newsletter").iterdir() if d.is_dir())
 
@@ -120,19 +122,24 @@ def update_homepage(data: dict, dry_run: bool) -> bool:
         )
 
     aside_html = (
-        '<aside class="holo featured hero-nl" id="ultima-edicao" aria-labelledby="home-latest-nl">\n'
-        f'      <a class="nl-feature-media" href="/newsletter/{date}/" data-en-href="/newsletter/{date}/en/">\n'
-        f'        <img src="/newsletter/{date}/cover.webp" width="{cover_w}" height="{cover_h}" loading="eager" decoding="async" alt="AI Newsletter by Kanda IA · {title_date}">\n'
-        f'        <span class="nl-feature-badge"><span class="pt">Ed. {esc(ed)} · {esc(pt_badge_date)}</span><span class="en">Ed. {esc(ed)} · {esc(en_badge_date)}</span></span>\n'
-        '      </a>\n'
-        '      <span class="meta"><span class="pt">Última edição · AI Newsletter</span><span class="en">Latest edition · AI Newsletter</span></span>\n'
-        f'      <h2 id="home-latest-nl"><a class="nl-title-link" href="/newsletter/{date}/" data-en-href="/newsletter/{date}/en/">AI Newsletter by Kanda IA · <span class="pt">{esc(pt_badge_date)}</span><span class="en">{esc(en_badge_date)}</span></a></h2>\n'
+        '<aside class="holo featured hero-nl theme-cartaz" id="ultima-edicao" aria-labelledby="home-latest-nl">\n'
+        '      <div class="cartaz-head">\n'
+        f'        <span class="cartaz-kicker"><span class="pt">AI Newsletter · Ed. {esc(ed)}</span><span class="en">AI Newsletter · Ed. {esc(ed)}</span></span>\n'
+        f'        <span class="cartaz-count"><span class="pt">{esc(cartaz_pt)}</span><span class="en">{esc(cartaz_en)}</span></span>\n'
+        '      </div>\n'
+        '      <div class="cartaz-clip">\n'
+        '        <span class="riso-tape" aria-hidden="true"></span>\n'
+        f'        <a class="nl-feature-media" href="/newsletter/{date}/" data-en-href="/newsletter/{date}/en/">\n'
+        f'          <img src="/newsletter/{date}/cover.webp" width="{cover_w}" height="{cover_h}" loading="eager" decoding="sync" alt="AI Newsletter by Kanda IA · {title_date}">\n'
+        '        </a>\n'
+        '      </div>\n'
+        f'      <h2 id="home-latest-nl" class="sr-only"><a class="nl-title-link" href="/newsletter/{date}/" data-en-href="/newsletter/{date}/en/">AI Newsletter · <span class="pt">Ed. {esc(ed)}</span><span class="en">Ed. {esc(ed)}</span></a></h2>\n'
         '      <ul class="nl-feature-points">\n'
         + "\n".join(bullets)
         + "\n      </ul>\n"
         '      <div class="nl-feature-actions">\n'
         f'        <a class="btn" href="/newsletter/{date}/" data-en-href="/newsletter/{date}/en/"><span class="pt">Ler edição {esc(ed)} ↗</span><span class="en">Read edition {esc(ed)} ↗</span></a>\n'
-        f'        <a class="text-link" href="/newsletter/"><span class="pt">Ver arquivo ({archive_count}) →</span><span class="en">View archive ({archive_count}) →</span></a>\n'
+        f'        <a class="text-link" href="/newsletter/"><span class="pt">Arquivo ({archive_count}) →</span><span class="en">Archive ({archive_count}) →</span></a>\n'
         '      </div>\n'
         '    </aside>'
     )
@@ -143,8 +150,14 @@ def update_homepage(data: dict, dry_run: bool) -> bool:
         text,
         count=1,
     )
+    updated = re.sub(
+        r'<span class="riso-vtext">ED\. \d+ · RISO PRINT</span>',
+        f'<span class="riso-vtext">ED. {esc(ed)} · RISO PRINT</span>',
+        updated,
+        count=1,
+    )
     updated, n_aside = re.subn(
-        r'<aside class="holo featured hero-nl" id="ultima-edicao".*?</aside>',
+        r'<aside class="holo featured hero-nl(?:\s+theme-cartaz)?" id="ultima-edicao".*?</aside>',
         lambda _m: aside_html,
         updated,
         count=1,
@@ -153,8 +166,8 @@ def update_homepage(data: dict, dry_run: bool) -> bool:
     if n_aside != 1:
         raise RuntimeError("Could not find #ultima-edicao aside in index.html")
     updated = re.sub(
-        r'<a class="text-link" href="/newsletter/\d{4}-\d{2}-\d{2}/" data-en-href="/newsletter/\d{4}-\d{2}-\d{2}/en/"><span class="pt">Ler a última edição \(Ed\. \d+\) →</span><span class="en">Read the latest edition \(Ed\. \d+\) →</span></a>',
-        f'<a class="text-link" href="/newsletter/{date}/" data-en-href="/newsletter/{date}/en/"><span class="pt">Ler a última edição (Ed. {esc(ed)}) →</span><span class="en">Read the latest edition (Ed. {esc(ed)}) →</span></a>',
+        r'<a class="text-link" href="/newsletter/\d{4}-\d{2}-\d{2}/" data-en-href="/newsletter/\d{4}-\d{2}-\d{2}/en/"><span class="pt">Ler (?:a última edição \(Ed\. \d+\)|Ed\. \d+) →</span><span class="en">Read (?:the latest edition \(Ed\. \d+\)|Ed\. \d+) →</span></a>',
+        f'<a class="text-link" href="/newsletter/{date}/" data-en-href="/newsletter/{date}/en/"><span class="pt">Ler Ed. {esc(ed)} →</span><span class="en">Read Ed. {esc(ed)} →</span></a>',
         updated,
         count=1,
     )
